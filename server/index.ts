@@ -174,7 +174,7 @@ import {
   startBirthdayWishScheduler,
 } from '@server/notifications/birthdays.js'
 import { logEmailStartup } from '@server/notifications/email.js'
-import { getStats } from '@server/stats/index.js'
+import { getStats, getServiceCustomers } from '@server/stats/index.js'
 
 const app = new Hono()
 
@@ -1434,8 +1434,54 @@ app.get('/api/admin/stats', async (c) => {
     }
   }
 
-  const stats = await getStats(from && to ? { from, to } : undefined)
+  const bracketsRaw = c.req.query('brackets')?.trim() ?? ''
+  const bracketStarts = bracketsRaw
+    ? bracketsRaw.split(',').map((part) => Number(part.trim()))
+    : undefined
+  const habitualMinRaw = c.req.query('habitualMin')?.trim()
+  const habitualMin = habitualMinRaw ? Number(habitualMinRaw) : undefined
+
+  const stats = await getStats(
+    from && to ? { from, to } : undefined,
+    { bracketStarts, habitualMin },
+  )
   return c.json(stats)
+})
+
+app.get('/api/admin/stats/services/:serviceId/customers', async (c) => {
+  const auth = c.req.header('Authorization')
+  if (!requireAdmin(auth)) return c.json({ error: 'No autorizado' }, 401)
+
+  const serviceId = c.req.param('serviceId')?.trim() ?? ''
+  if (!serviceId) return c.json({ error: 'Servicio no válido' }, 400)
+
+  const from = c.req.query('from')?.trim() ?? ''
+  const to = c.req.query('to')?.trim() ?? ''
+
+  if (from || to) {
+    if (!from || !to) {
+      return c.json({ error: 'Indica fecha de inicio y fin' }, 400)
+    }
+    if (!isValidDateString(from) || !isValidDateString(to)) {
+      return c.json({ error: 'Fecha no válida' }, 400)
+    }
+    if (from > to) {
+      return c.json({ error: 'La fecha inicial no puede ser posterior a la final' }, 400)
+    }
+  }
+
+  try {
+    const payload = await getServiceCustomers(
+      serviceId,
+      from && to ? { from, to } : undefined,
+    )
+    return c.json(payload)
+  } catch (err) {
+    if (err instanceof Error && err.message === 'SERVICIO_INVALIDO') {
+      return c.json({ error: 'Servicio no válido' }, 404)
+    }
+    throw err
+  }
 })
 
 const adminScheduleErrors: Record<string, string> = {

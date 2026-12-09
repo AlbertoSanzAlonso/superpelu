@@ -646,20 +646,39 @@ export function updateStaffSchedule(
   )
 }
 
+export type StatsVisitBracket = {
+  id: string
+  label: string
+  min: number
+  max: number | null
+  count: number
+  percentage: number
+}
+
 export type StatsResponse = {
   period: { from: string; to: string } | null
   appointmentCount: number
   appointmentsThisMonth: number | null
   newCustomers: number
-  /** Clientes con ≥2 citas no canceladas en el periodo (o en todo el historial). */
+  /** Clientes distintos que reservaron en el periodo. */
+  customersWhoBooked: number
+  /** Clientes con ≥ habitualMin citas en el periodo. */
   habitualCustomers: number
+  /** % de clientes habituales sobre quienes reservaron. */
+  habitualPercentage: number
+  habitualMin: number
+  bracketStarts: number[]
+  /** Distribución por horquillas de visitas. */
+  visitBrackets: StatsVisitBracket[]
   topServices: { id: string; name: string; count: number }[]
-  /** Servicios que más repiten los mismos clientes (≥2 visitas al mismo servicio). */
+  /** Servicios con mayor % de clientes que los repiten. */
   recurringServices: {
     id: string
     name: string
+    totalCustomers: number
     repeatingCustomers: number
     repeatVisits: number
+    percentage: number
   }[]
   topStaff: { id: string; name: string; count: number }[]
   appointmentsByDay: { date: string; count: number }[]
@@ -667,14 +686,65 @@ export type StatsResponse = {
   originDistribution: { origin: string; count: number; percentage: number }[]
 }
 
-export function fetchStats(adminToken: string, from?: string, to?: string) {
+export type FetchStatsOptions = {
+  from?: string
+  to?: string
+  /** Inicios de horquilla, p. ej. [1, 2, 4, 6, 10]. */
+  bracketStarts?: number[]
+  /** Mínimo de visitas para considerar cliente habitual. */
+  habitualMin?: number
+}
+
+export function fetchStats(adminToken: string, options: FetchStatsOptions = {}) {
   const params = new URLSearchParams()
-  if (from) params.set('from', from)
-  if (to) params.set('to', to)
+  if (options.from) params.set('from', options.from)
+  if (options.to) params.set('to', options.to)
+  if (options.bracketStarts?.length) {
+    params.set('brackets', options.bracketStarts.join(','))
+  }
+  if (options.habitualMin != null) {
+    params.set('habitualMin', String(options.habitualMin))
+  }
   const qs = params.toString()
   return request<StatsResponse>(`/admin/stats${qs ? `?${qs}` : ''}`, {
     headers: adminHeaders(adminToken),
   })
+}
+
+export type ServiceCustomerStats = {
+  phone: string
+  firstName: string
+  lastName: string
+  displayName: string
+  visitCount: number
+  firstDate: string | null
+  lastDate: string | null
+  avgDaysBetween: number | null
+  totalAppointments: number
+  staff: { id: string | null; name: string; count: number }[]
+  otherServices: { id: string; name: string; count: number }[]
+  recentDates: string[]
+}
+
+export type ServiceCustomersResponse = {
+  service: { id: string; name: string }
+  period: { from: string; to: string } | null
+  customers: ServiceCustomerStats[]
+}
+
+export function fetchServiceCustomers(
+  adminToken: string,
+  serviceId: string,
+  options: { from?: string; to?: string } = {},
+) {
+  const params = new URLSearchParams()
+  if (options.from) params.set('from', options.from)
+  if (options.to) params.set('to', options.to)
+  const qs = params.toString()
+  return request<ServiceCustomersResponse>(
+    `/admin/stats/services/${encodeURIComponent(serviceId)}/customers${qs ? `?${qs}` : ''}`,
+    { headers: adminHeaders(adminToken) },
+  )
 }
 
 // ── Staff CRUD ──────────────────────────────────────────────────────
