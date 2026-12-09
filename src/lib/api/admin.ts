@@ -646,15 +646,6 @@ export function updateStaffSchedule(
   )
 }
 
-export type StatsVisitBracket = {
-  id: string
-  label: string
-  min: number
-  max: number | null
-  count: number
-  percentage: number
-}
-
 export type StatsResponse = {
   period: { from: string; to: string } | null
   appointmentCount: number
@@ -662,14 +653,9 @@ export type StatsResponse = {
   newCustomers: number
   /** Clientes distintos que reservaron en el periodo. */
   customersWhoBooked: number
-  /** Clientes con ≥ habitualMin citas en el periodo. */
-  habitualCustomers: number
-  /** % de clientes habituales sobre quienes reservaron. */
-  habitualPercentage: number
   habitualMin: number
-  bracketStarts: number[]
-  /** Distribución por horquillas de visitas. */
-  visitBrackets: StatsVisitBracket[]
+  /** Histograma visitas→clientes; las horquillas se calculan en cliente. */
+  visitHistogram: { visits: number; count: number }[]
   topServices: { id: string; name: string; count: number }[]
   /** Servicios con mayor % de clientes que los repiten. */
   recurringServices: {
@@ -689,9 +675,7 @@ export type StatsResponse = {
 export type FetchStatsOptions = {
   from?: string
   to?: string
-  /** Inicios de horquilla, p. ej. [1, 2, 4, 6, 10]. */
-  bracketStarts?: number[]
-  /** Mínimo de visitas para considerar cliente habitual. */
+  /** Mínimo de visitas para recurrencia de servicios. */
   habitualMin?: number
 }
 
@@ -699,9 +683,6 @@ export function fetchStats(adminToken: string, options: FetchStatsOptions = {}) 
   const params = new URLSearchParams()
   if (options.from) params.set('from', options.from)
   if (options.to) params.set('to', options.to)
-  if (options.bracketStarts?.length) {
-    params.set('brackets', options.bracketStarts.join(','))
-  }
   if (options.habitualMin != null) {
     params.set('habitualMin', String(options.habitualMin))
   }

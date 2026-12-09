@@ -6,75 +6,22 @@ export type StatsFilter = {
   to: string
 }
 
-export type VisitBracketDef = {
-  id: string
-  label: string
-  min: number
-  max: number | null
-}
-
 export type StatsOptions = {
-  /** Inicios de horquilla (p. ej. [1,2,4,6,10] → 1 | 2–3 | 4–5 | 6–9 | 10+). */
-  bracketStarts?: number[]
-  /** Mínimo de citas para contar como cliente habitual / recurrencia. */
+  /** Mínimo de citas para recurrencia de servicios. */
   habitualMin?: number
 }
 
-const DEFAULT_BRACKET_STARTS = [1, 2, 4, 6, 10]
 const DEFAULT_HABITUAL_MIN = 2
-const MAX_BRACKETS = 8
 const MAX_VISIT_THRESHOLD = 100
 
 function pct(part: number, total: number) {
   return total > 0 ? Math.round((part / total) * 100) : 0
 }
 
-/** Normaliza umbrales: enteros ≥1, únicos, ordenados; el primero siempre es 1. */
-export function normalizeBracketStarts(raw: number[] | undefined): number[] {
-  const cleaned = [...new Set(
-    (raw ?? DEFAULT_BRACKET_STARTS)
-      .map((n) => Math.floor(Number(n)))
-      .filter((n) => Number.isFinite(n) && n >= 1 && n <= MAX_VISIT_THRESHOLD),
-  )].sort((a, b) => a - b)
-
-  if (cleaned.length === 0) return [...DEFAULT_BRACKET_STARTS]
-  if (cleaned[0] !== 1) cleaned.unshift(1)
-  return cleaned.slice(0, MAX_BRACKETS)
-}
-
 export function normalizeHabitualMin(raw: number | undefined): number {
   const n = Math.floor(Number(raw ?? DEFAULT_HABITUAL_MIN))
   if (!Number.isFinite(n) || n < 2) return DEFAULT_HABITUAL_MIN
   return Math.min(n, MAX_VISIT_THRESHOLD)
-}
-
-export function buildVisitBrackets(starts: number[]): VisitBracketDef[] {
-  return starts.map((min, i) => {
-    const next = starts[i + 1]
-    const max = next != null ? next - 1 : null
-    const id = max == null ? `${min}+` : min === max ? `${min}` : `${min}-${max}`
-    const label =
-      max == null
-        ? `${min} o más`
-        : min === max
-          ? `${min} cita${min === 1 ? '' : 's'}`
-          : `${min}–${max} citas`
-    return { id, label, min, max }
-  })
-}
-
-function countInBracket(
-  histogram: Map<number, number>,
-  min: number,
-  max: number | null,
-): number {
-  let total = 0
-  for (const [visits, count] of histogram) {
-    if (visits < min) continue
-    if (max != null && visits > max) continue
-    total += count
-  }
-  return total
 }
 
 export async function getStats(filter?: StatsFilter, options?: StatsOptions) {
@@ -100,9 +47,7 @@ export async function getStats(filter?: StatsFilter, options?: StatsOptions) {
   const dayFrom = hasFilter ? from : thirtyDaysAgo
   const dayTo = hasFilter ? to : today
 
-  const bracketStarts = normalizeBracketStarts(options?.bracketStarts)
   const habitualMin = normalizeHabitualMin(options?.habitualMin)
-  const bracketDefs = buildVisitBrackets(bracketStarts)
 
   const [
     appointmentCount,
@@ -241,29 +186,14 @@ export async function getStats(filter?: StatsFilter, options?: StatsOptions) {
     `,
   ])
 
-  const histogram = new Map<number, number>()
-  for (const row of visitHistogramRows as { visits: number; count: number }[]) {
-    histogram.set(Number(row.visits), Number(row.count ?? 0))
-  }
+  const visitHistogram = (
+    visitHistogramRows as { visits: number; count: number }[]
+  ).map((r) => ({
+    visits: Number(r.visits),
+    count: Number(r.count ?? 0),
+  }))
 
-  const customersWhoBooked = [...histogram.values()].reduce((sum, n) => sum + n, 0)
-
-  const visitBrackets = bracketDefs.map((b) => {
-    const count = countInBracket(histogram, b.min, b.max)
-    return {
-      id: b.id,
-      label: b.label,
-      min: b.min,
-      max: b.max,
-      count,
-      percentage: pct(count, customersWhoBooked),
-    }
-  })
-
-  let habitualCustomers = 0
-  for (const [visits, count] of histogram) {
-    if (visits >= habitualMin) habitualCustomers += count
-  }
+  const customersWhoBooked = visitHistogram.reduce((sum, r) => sum + r.count, 0)
 
   const recurringServices = (
     recurringServiceRows as {
@@ -295,11 +225,8 @@ export async function getStats(filter?: StatsFilter, options?: StatsOptions) {
     appointmentsThisMonth,
     newCustomers,
     customersWhoBooked,
-    habitualCustomers,
-    habitualPercentage: pct(habitualCustomers, customersWhoBooked),
     habitualMin,
-    bracketStarts,
-    visitBrackets,
+    visitHistogram,
     topServices,
     recurringServices,
     topStaff,

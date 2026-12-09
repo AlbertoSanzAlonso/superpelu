@@ -1434,16 +1434,12 @@ app.get('/api/admin/stats', async (c) => {
     }
   }
 
-  const bracketsRaw = c.req.query('brackets')?.trim() ?? ''
-  const bracketStarts = bracketsRaw
-    ? bracketsRaw.split(',').map((part) => Number(part.trim()))
-    : undefined
   const habitualMinRaw = c.req.query('habitualMin')?.trim()
   const habitualMin = habitualMinRaw ? Number(habitualMinRaw) : undefined
 
   const stats = await getStats(
     from && to ? { from, to } : undefined,
-    { bracketStarts, habitualMin },
+    { habitualMin },
   )
   return c.json(stats)
 })
