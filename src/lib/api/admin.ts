@@ -651,7 +651,16 @@ export type StatsResponse = {
   appointmentCount: number
   appointmentsThisMonth: number | null
   newCustomers: number
+  /** Clientes con ≥2 citas no canceladas en el periodo (o en todo el historial). */
+  habitualCustomers: number
   topServices: { id: string; name: string; count: number }[]
+  /** Servicios que más repiten los mismos clientes (≥2 visitas al mismo servicio). */
+  recurringServices: {
+    id: string
+    name: string
+    repeatingCustomers: number
+    repeatVisits: number
+  }[]
   topStaff: { id: string; name: string; count: number }[]
   appointmentsByDay: { date: string; count: number }[]
   appointmentsByMonth: { month: string; count: number }[]

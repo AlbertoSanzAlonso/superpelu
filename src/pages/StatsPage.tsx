@@ -250,7 +250,7 @@ export default function StatsPage() {
           </div>
         ) : (
           <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-            <div className={`grid gap-4 ${data.period ? 'grid-cols-2 md:grid-cols-3' : 'grid-cols-2 md:grid-cols-4'}`}>
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
               {!data.period && data.appointmentsThisMonth != null && (
                 <div className={kpiClass}>
                   <p className="text-2xl font-bold tabular-nums text-gold">{data.appointmentsThisMonth}</p>
@@ -262,6 +262,10 @@ export default function StatsPage() {
                 <p className="text-xs text-charcoal-muted">
                   {data.period ? 'Citas en el periodo' : 'Total citas'}
                 </p>
+              </div>
+              <div className={kpiClass}>
+                <p className="text-2xl font-bold tabular-nums text-gold">{data.habitualCustomers}</p>
+                <p className="text-xs text-charcoal-muted">Clientes habituales (≥2 citas)</p>
               </div>
               <div className={kpiClass}>
                 <p className="text-2xl font-bold tabular-nums text-gold">{data.newCustomers}</p>
@@ -335,6 +339,41 @@ export default function StatsPage() {
               </div>
 
               <div className={cardClass}>
+                <h2 className={`${typography.label} mb-3`}>Servicios con mayor recurrencia</h2>
+                <p className={`${typography.caption} mb-3 text-charcoal-muted`}>
+                  Clientes que han repetido el mismo servicio (≥2 visitas).
+                </p>
+                {data.recurringServices.length === 0 ? (
+                  <p className={`${typography.caption} text-charcoal-muted`}>Sin datos.</p>
+                ) : (
+                  <table className="w-full">
+                    <thead>
+                      <tr>
+                        <th className={tableHeaderClass}>Servicio</th>
+                        <th className={`${tableHeaderClass} text-right`}>Clientes</th>
+                        <th className={`${tableHeaderClass} text-right`}>Visitas</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.recurringServices.map((s) => (
+                        <tr key={s.id}>
+                          <td className={tableCellClass}>{s.name}</td>
+                          <td className={`${tableCellClass} text-right tabular-nums`}>
+                            {s.repeatingCustomers}
+                          </td>
+                          <td className={`${tableCellClass} text-right tabular-nums`}>
+                            {s.repeatVisits}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
+
+            <div className="grid gap-6 md:grid-cols-2">
+              <div className={cardClass}>
                 <h2 className={`${typography.label} mb-3`}>Top miembros del personal</h2>
                 {data.topStaff.length === 0 ? (
                   <p className={`${typography.caption} text-charcoal-muted`}>Sin datos.</p>
@@ -357,28 +396,28 @@ export default function StatsPage() {
                   </table>
                 )}
               </div>
-            </div>
 
-            <div className={cardClass}>
-              <h2 className={`${typography.label} mb-3`}>Origen de la cita</h2>
-              {data.originDistribution.length === 0 ? (
-                <p className={`${typography.caption} text-charcoal-muted`}>Sin datos.</p>
-              ) : (
-                <div className="space-y-2">
-                  {data.originDistribution.map((o) => (
-                    <div key={o.origin} className="flex items-center gap-3">
-                      <span className="w-28 text-sm text-charcoal">
-                        {o.origin === 'booking_page' ? 'Booking Page' : o.origin === 'backoffice' ? 'Backoffice' : 'Desconocido'}
-                      </span>
-                      <div className="h-6 flex-1 rounded-sm bg-charcoal/5">
-                        <div className="h-full rounded-sm bg-gold" style={{ width: `${o.percentage}%` }} />
+              <div className={cardClass}>
+                <h2 className={`${typography.label} mb-3`}>Origen de la cita</h2>
+                {data.originDistribution.length === 0 ? (
+                  <p className={`${typography.caption} text-charcoal-muted`}>Sin datos.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {data.originDistribution.map((o) => (
+                      <div key={o.origin} className="flex items-center gap-3">
+                        <span className="w-28 text-sm text-charcoal">
+                          {o.origin === 'booking_page' ? 'Booking Page' : o.origin === 'backoffice' ? 'Backoffice' : 'Desconocido'}
+                        </span>
+                        <div className="h-6 flex-1 rounded-sm bg-charcoal/5">
+                          <div className="h-full rounded-sm bg-gold" style={{ width: `${o.percentage}%` }} />
+                        </div>
+                        <span className="w-16 text-right text-xs tabular-nums text-charcoal-muted">{o.count}</span>
+                        <span className="w-10 text-right text-sm font-medium tabular-nums text-charcoal">{o.percentage}%</span>
                       </div>
-                      <span className="w-16 text-right text-xs tabular-nums text-charcoal-muted">{o.count}</span>
-                      <span className="w-10 text-right text-sm font-medium tabular-nums text-charcoal">{o.percentage}%</span>
-                    </div>
-                  ))}
-                </div>
-              )}
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}

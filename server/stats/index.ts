@@ -29,11 +29,16 @@ export async function getStats(filter?: StatsFilter) {
   const dayFrom = hasFilter ? from : thirtyDaysAgo
   const dayTo = hasFilter ? to : today
 
+  /** Cliente habitual: ≥2 citas no canceladas en el periodo (o en todo el historial). */
+  const HABITUAL_MIN_VISITS = 2
+
   const [
     appointmentCount,
     appointmentsThisMonth,
     newCustomers,
+    habitualCustomers,
     topServices,
+    recurringServices,
     topStaff,
     appointmentsByDay,
     appointmentsByMonth,
@@ -60,6 +65,17 @@ export async function getStats(filter?: StatsFilter) {
           .then((r) => r[0]?.count ?? 0),
 
     sql`
+      SELECT COUNT(*)::int AS count
+      FROM (
+        SELECT customer_phone
+        FROM appointments
+        WHERE ${apptWhere} AND customer_phone IS NOT NULL AND customer_phone <> ''
+        GROUP BY customer_phone
+        HAVING COUNT(*) >= ${HABITUAL_MIN_VISITS}
+      ) habitual
+    `.then((r) => r[0]?.count ?? 0),
+
+    sql`
       SELECT service_id AS id, service_name AS name, COUNT(*)::int AS count
       FROM appointments
       WHERE ${apptWhere}
@@ -67,6 +83,37 @@ export async function getStats(filter?: StatsFilter) {
       ORDER BY count DESC
       LIMIT 10
     `,
+
+    sql`
+      SELECT
+        service_id AS id,
+        service_name AS name,
+        COUNT(*)::int AS repeating_customers,
+        SUM(visit_count)::int AS repeat_visits
+      FROM (
+        SELECT
+          service_id,
+          service_name,
+          customer_phone,
+          COUNT(*)::int AS visit_count
+        FROM appointments
+        WHERE ${apptWhere}
+          AND customer_phone IS NOT NULL
+          AND customer_phone <> ''
+        GROUP BY service_id, service_name, customer_phone
+        HAVING COUNT(*) >= ${HABITUAL_MIN_VISITS}
+      ) per_customer
+      GROUP BY service_id, service_name
+      ORDER BY repeating_customers DESC, repeat_visits DESC
+      LIMIT 10
+    `.then((rows) =>
+      rows.map((r) => ({
+        id: String(r.id),
+        name: String(r.name),
+        repeatingCustomers: Number(r.repeating_customers ?? 0),
+        repeatVisits: Number(r.repeat_visits ?? 0),
+      })),
+    ),
 
     sql`
       SELECT staff_id AS id, staff_name AS name, COUNT(*)::int AS count
@@ -127,7 +174,9 @@ export async function getStats(filter?: StatsFilter) {
     appointmentCount,
     appointmentsThisMonth,
     newCustomers,
+    habitualCustomers,
     topServices,
+    recurringServices,
     topStaff,
     appointmentsByDay,
     appointmentsByMonth,
