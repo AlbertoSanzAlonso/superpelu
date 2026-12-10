@@ -606,7 +606,11 @@ export function AdminSalonDayCalendar({
     () => resolveCalendarDayRange(schedules, slotHeightPx, salonWindows),
     [schedules, slotHeightPx, salonWindows],
   )
-  /** Sombreado de la franja de horas = horario general del salón (API), no schedule.ts. */
+  /**
+   * Sombreado del gutter = horario del salón.
+   * Fuera del salón pero dentro del rango (p. ej. profesional que abre antes) se ve cerrado
+   * en la columna de horas; en la columna del profesional sigue libre.
+   */
   const gutterWindows = salonWindows
   const nowLineTop = useMemo(() => currentTimeLineTopPx(date, range), [date, range])
   const columnRefs = useRef(new Map<string, HTMLDivElement>())

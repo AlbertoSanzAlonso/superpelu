@@ -71,8 +71,8 @@ function boundsFromWindows(
 
 /**
  * Franja vertical de la agenda admin.
- * Solo horario de `/horarios` para ese día (API: especial o semanal del salón).
- * Si el salón no tiene franjas, usa la unión de las del personal; sin datos → vacío.
+ * Unión del horario del salón ese día + el de cada profesional (`/horarios`).
+ * Así si alguien empieza antes o acaba después que el salón, esas franjas se ven.
  */
 export function resolveCalendarDayRange(
   schedules?: StaffDaySchedule[],
@@ -82,9 +82,10 @@ export function resolveCalendarDayRange(
   const slotMinutes = salonSchedule.slotMinutes
   const height = clampCalendarSlotHeightPx(slotHeightPx)
 
-  const bounds =
-    boundsFromWindows(salonWindows ?? []) ??
-    boundsFromWindows((schedules ?? []).flatMap((schedule) => schedule.windows))
+  const bounds = boundsFromWindows([
+    ...(salonWindows ?? []),
+    ...(schedules ?? []).flatMap((schedule) => schedule.windows),
+  ])
 
   if (!bounds) {
     return {

@@ -38,40 +38,15 @@ function rangesToStaffDayWindows(
     .filter((window): window is StaffDayWindow => window !== null)
 }
 
-function intersectStaffWithSalonWindows(
-  staffWindows: StaffDayWindow[],
-  salonWindows: SalonDayWindow[],
-): StaffDayWindow[] {
-  const result: StaffDayWindow[] = []
-  for (const staffWindow of staffWindows) {
-    for (const salonWindow of salonWindows) {
-      const startMinutes = Math.max(staffWindow.startMinutes, salonWindow.startMinutes)
-      const endMinutes = Math.min(staffWindow.endMinutes, salonWindow.endMinutes)
-      if (endMinutes <= startMinutes) continue
-      result.push({
-        startMinutes,
-        endMinutes,
-        startTime: minutesToTime(startMinutes),
-        endTime: minutesToTime(endMinutes),
-      })
-    }
-  }
-  return result.sort((a, b) => a.startMinutes - b.startMinutes)
-}
-
-function minutesToTime(minutes: number): string {
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
-}
-
 function salonWindowsAsStaffWindows(salonWindows: SalonDayWindow[]): StaffDayWindow[] {
   return salonWindows.map((window) => ({ ...window }))
 }
 
 /**
  * Franjas laborales del profesional para un día (puede haber varias, p. ej. mañana y tarde).
- * Prioridad: especial personal > especial salón > semanal (personal ∩ salón).
+ * Prioridad: especial personal > especial salón > semanal del personal (tal cual en /horarios).
+ * El semanal no se recorta con el del salón: si alguien empieza antes o acaba después, cuenta.
+ * Si el salón está cerrado ese día (sin franjas), nadie trabaja salvo especial de personal.
  */
 export async function getStaffDayWindows(
   staffId: string,
@@ -116,8 +91,7 @@ export async function getStaffDayWindows(
     return []
   }
 
-  const staffWindows = rows.map(rowToWindow).filter((window): window is StaffDayWindow => window !== null)
-  return intersectStaffWithSalonWindows(staffWindows, salonWindows)
+  return rows.map(rowToWindow).filter((window): window is StaffDayWindow => window !== null)
 }
 
 /** Primera franja del día (compatibilidad). Preferir getStaffDayWindows. */
