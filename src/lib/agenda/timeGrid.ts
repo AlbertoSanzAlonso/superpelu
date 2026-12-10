@@ -127,23 +127,21 @@ export type StaffDayGridDisplayBounds = {
 
 /**
  * Límites de la vista «día completo».
- * Si no hay bounds explícitos (p. ej. agenda admin con salonWindows),
- * amplía openTime/closeTime del catálogo para cubrir las franjas reales
- * del profesional (días especiales que abren antes o cierran después).
+ * Prioridad: bounds explícitos (rango admin = horario del salón ese día) →
+ * franjas del profesional (API /horarios, especial o semanal). Sin catálogo fijo.
  */
 export function resolveStaffDayGridDisplayBounds(
   schedule: StaffDaySchedule,
   displayBounds?: StaffDayGridDisplayBounds,
 ): StaffDayGridDisplayBounds {
   if (displayBounds) return displayBounds
-
-  let startMinutes = timeToMinutes(salonSchedule.openTime)
-  let endMinutes = timeToMinutes(salonSchedule.closeTime)
-  for (const window of schedule.windows) {
-    startMinutes = Math.min(startMinutes, timeToMinutes(window.startTime))
-    endMinutes = Math.max(endMinutes, timeToMinutes(window.endTime))
+  if (schedule.windows.length === 0) {
+    return { startMinutes: 0, endMinutes: 0 }
   }
-  return { startMinutes, endMinutes }
+  return {
+    startMinutes: Math.min(...schedule.windows.map((w) => timeToMinutes(w.startTime))),
+    endMinutes: Math.max(...schedule.windows.map((w) => timeToMinutes(w.endTime))),
+  }
 }
 
 /** Celdas de la grilla del día (cada celda = inicio de franja de slotMinutes). */

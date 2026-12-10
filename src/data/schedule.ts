@@ -5,7 +5,10 @@ export const salonSchedule = {
   slotMinutes: 30,
   /** 0 = domingo … 6 = sábado (domingo cerrado) */
   openDays: [1, 2, 3, 4, 5, 6],
-  /** Franja visual máxima (agenda admin) */
+  /**
+   * Solo seed / metadatos del catálogo estático.
+   * La agenda usa el horario de `/horarios` (API: salón semanal o especial del día).
+   */
   openTime: '10:00',
   closeTime: '20:00',
   maxDaysAhead: 60,

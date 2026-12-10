@@ -59,32 +59,51 @@ export function storeCalendarSlotHeightPx(height: number): void {
   }
 }
 
+function boundsFromWindows(
+  windows: WorkTimeWindow[],
+): { startMinutes: number; endMinutes: number } | null {
+  if (windows.length === 0) return null
+  return {
+    startMinutes: Math.min(...windows.map((w) => timeToMinutes(w.startTime))),
+    endMinutes: Math.max(...windows.map((w) => timeToMinutes(w.endTime))),
+  }
+}
+
 /**
  * Franja vertical de la agenda admin.
- * Si hay horario del salón para el día (Horarios / BD), usa min–max de esas franjas;
- * si no, cae a openTime/closeTime del catálogo (no un 10–20 fijo aparte).
+ * Solo horario de `/horarios` para ese día (API: especial o semanal del salón).
+ * Si el salón no tiene franjas, usa la unión de las del personal; sin datos → vacío.
  */
 export function resolveCalendarDayRange(
-  _schedules?: StaffDaySchedule[],
+  schedules?: StaffDaySchedule[],
   slotHeightPx: number = CALENDAR_SLOT_HEIGHT_PX,
   salonWindows?: WorkTimeWindow[],
 ): CalendarDayRange {
   const slotMinutes = salonSchedule.slotMinutes
-  let startMinutes = timeToMinutes(salonSchedule.openTime)
-  let endMinutes = timeToMinutes(salonSchedule.closeTime)
+  const height = clampCalendarSlotHeightPx(slotHeightPx)
 
-  if (salonWindows && salonWindows.length > 0) {
-    startMinutes = Math.min(...salonWindows.map((w) => timeToMinutes(w.startTime)))
-    endMinutes = Math.max(...salonWindows.map((w) => timeToMinutes(w.endTime)))
+  const bounds =
+    boundsFromWindows(salonWindows ?? []) ??
+    boundsFromWindows((schedules ?? []).flatMap((schedule) => schedule.windows))
+
+  if (!bounds) {
+    return {
+      startMinutes: 0,
+      endMinutes: 0,
+      slotMinutes,
+      slotCount: 0,
+      slotHeightPx: height,
+      totalHeightPx: 0,
+      timeLabels: [],
+    }
   }
 
-  startMinutes = Math.floor(startMinutes / slotMinutes) * slotMinutes
-  endMinutes = Math.ceil(endMinutes / slotMinutes) * slotMinutes
+  let startMinutes = Math.floor(bounds.startMinutes / slotMinutes) * slotMinutes
+  let endMinutes = Math.ceil(bounds.endMinutes / slotMinutes) * slotMinutes
   if (endMinutes <= startMinutes) {
     endMinutes = startMinutes + slotMinutes
   }
 
-  const height = clampCalendarSlotHeightPx(slotHeightPx)
   const slotCount = (endMinutes - startMinutes) / slotMinutes
   const timeLabels: string[] = []
   for (let m = startMinutes; m < endMinutes; m += slotMinutes) {
