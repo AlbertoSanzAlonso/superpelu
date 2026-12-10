@@ -1,7 +1,10 @@
 import { sql } from '@server/db.js'
 import { dayOfWeekFromDateString } from '@/lib/core/dates'
 import { getSalonDayWindows, type SalonDayWindow } from '@server/schedule/salonDay.js'
-import { resolveStaffSpecialSchedule } from '@server/schedule/special.js'
+import {
+  resolveSalonSpecialSchedule,
+  resolveStaffSpecialSchedule,
+} from '@server/schedule/special.js'
 
 export type StaffDayWindow = {
   startMinutes: number
@@ -66,7 +69,10 @@ function salonWindowsAsStaffWindows(salonWindows: SalonDayWindow[]): StaffDayWin
   return salonWindows.map((window) => ({ ...window }))
 }
 
-/** Franjas laborales del profesional para un día (puede haber varias, p. ej. mañana y tarde). */
+/**
+ * Franjas laborales del profesional para un día (puede haber varias, p. ej. mañana y tarde).
+ * Prioridad: especial personal > especial salón > semanal (personal ∩ salón).
+ */
 export async function getStaffDayWindows(
   staffId: string,
   date: string,
@@ -77,6 +83,13 @@ export async function getStaffDayWindows(
     if (staffSpecial !== null) {
       return rangesToStaffDayWindows(staffSpecial)
     }
+  }
+
+  // Día excepcional del salón: manda sobre el horario semanal del personal.
+  // Si alguien no trabaja ese día, se marca con un especial de personal cerrado.
+  const salonSpecial = await resolveSalonSpecialSchedule(date)
+  if (salonSpecial !== null) {
+    return rangesToStaffDayWindows(salonSpecial)
   }
 
   const salonWindows = await getSalonDayWindows(date)
