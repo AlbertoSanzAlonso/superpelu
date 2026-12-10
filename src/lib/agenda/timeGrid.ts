@@ -120,20 +120,49 @@ function appendWorkingSlotCell(
   cells.push({ time, status: 'free' })
 }
 
+export type StaffDayGridDisplayBounds = {
+  startMinutes: number
+  endMinutes: number
+}
+
+/**
+ * Límites de la vista «día completo».
+ * Si no hay bounds explícitos (p. ej. agenda admin con salonWindows),
+ * amplía openTime/closeTime del catálogo para cubrir las franjas reales
+ * del profesional (días especiales que abren antes o cierran después).
+ */
+export function resolveStaffDayGridDisplayBounds(
+  schedule: StaffDaySchedule,
+  displayBounds?: StaffDayGridDisplayBounds,
+): StaffDayGridDisplayBounds {
+  if (displayBounds) return displayBounds
+
+  let startMinutes = timeToMinutes(salonSchedule.openTime)
+  let endMinutes = timeToMinutes(salonSchedule.closeTime)
+  for (const window of schedule.windows) {
+    startMinutes = Math.min(startMinutes, timeToMinutes(window.startTime))
+    endMinutes = Math.max(endMinutes, timeToMinutes(window.endTime))
+  }
+  return { startMinutes, endMinutes }
+}
+
 /** Celdas de la grilla del día (cada celda = inicio de franja de slotMinutes). */
 export function buildStaffDayGrid(
   schedule: StaffDaySchedule,
   date: string,
   slotMinutes = salonSchedule.slotMinutes,
   mode: BuildStaffDayGridMode = 'workSlots',
+  displayBounds?: StaffDayGridDisplayBounds,
 ): TimeGridCell[] {
   const isToday = date === todaySalon()
   const nowMin = isToday ? nowSalonMinutes() : null
   const cells: TimeGridCell[] = []
 
   if (mode === 'fullDisplay') {
-    const dayStart = timeToMinutes(salonSchedule.openTime)
-    const dayEnd = timeToMinutes(salonSchedule.closeTime)
+    const { startMinutes: dayStart, endMinutes: dayEnd } = resolveStaffDayGridDisplayBounds(
+      schedule,
+      displayBounds,
+    )
 
     for (let slotStart = dayStart; slotStart < dayEnd; slotStart += slotMinutes) {
       const time = minutesToTime(slotStart)

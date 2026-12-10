@@ -218,8 +218,12 @@ function SlotLayer({
   onPaintSlots: (times: Set<string>) => void
 }) {
   const cells = useMemo(
-    () => buildStaffDayGrid(schedule, date, salonSchedule.slotMinutes, 'fullDisplay'),
-    [schedule, date],
+    () =>
+      buildStaffDayGrid(schedule, date, salonSchedule.slotMinutes, 'fullDisplay', {
+        startMinutes: range.startMinutes,
+        endMinutes: range.endMinutes,
+      }),
+    [schedule, date, range.startMinutes, range.endMinutes],
   )
   const dayOff = !schedule.working
   const selectableTimes = useMemo(
