@@ -18,15 +18,33 @@ export function getChainedBookingSegments(
   startMinutes: number,
   overrides: ReadonlyArray<number | undefined> = [],
   staffAssignments?: readonly (string | null | undefined)[],
+  attendeeKeys?: readonly (string | null | undefined)[],
 ): OccupiedSegment[] {
-  const startTimes = buildChainStartMinutes(services, startMinutes, overrides, staffAssignments)
+  const startTimes = buildChainStartMinutes(
+    services,
+    startMinutes,
+    overrides,
+    staffAssignments,
+    attendeeKeys,
+  )
   const all: OccupiedSegment[] = []
   for (let i = 0; i < services.length; i++) {
     all.push(
-      ...getOccupiedSegmentsForChainService(services, i, startTimes[i]!, staffAssignments),
+      ...getOccupiedSegmentsForChainService(
+        services,
+        i,
+        startTimes[i]!,
+        staffAssignments,
+        attendeeKeys,
+      ),
     )
 
-    const replacedIndex = findColorIndexReplacedByService(services, i, staffAssignments)
+    const replacedIndex = findColorIndexReplacedByService(
+      services,
+      i,
+      staffAssignments,
+      attendeeKeys,
+    )
     if (replacedIndex == null) continue
     const prior = services[replacedIndex]!
     if (
@@ -42,6 +60,7 @@ export function getChainedBookingSegments(
       i,
       startTimes[i]!,
       staffAssignments,
+      attendeeKeys,
     )
     const endMin = Math.max(...segs.map((seg) => seg.startMinutes + seg.durationMinutes))
     all.push(...patternToOccupiedSegments(trailing, endMin))
@@ -52,9 +71,10 @@ export function getChainedBookingSegments(
 export function getChainedBookingSpanMinutes(
   services: readonly BookingServiceWithCategory[],
   staffAssignments?: readonly (string | null | undefined)[],
+  attendeeKeys?: readonly (string | null | undefined)[],
 ): number {
   if (services.length === 0) return 0
-  const segments = getChainedBookingSegments(services, 0, [], staffAssignments)
+  const segments = getChainedBookingSegments(services, 0, [], staffAssignments, attendeeKeys)
   return Math.max(...segments.map((segment) => segment.startMinutes + segment.durationMinutes))
 }
 
@@ -74,28 +94,34 @@ export function getChainedServiceStartTimes(
   services: readonly BookingServiceWithCategory[],
   startTime: string,
   staffAssignments?: readonly (string | null | undefined)[],
+  attendeeKeys?: readonly (string | null | undefined)[],
 ): string[] {
-  return buildFlexibleServiceStartTimes(services, startTime, [], staffAssignments)
+  return buildFlexibleServiceStartTimes(services, startTime, [], staffAssignments, attendeeKeys)
 }
 
 /**
  * Horas de inicio por tratamiento: encadenado desde `visitStartTime`, con aplazamientos
  * puntuales en `overrides[i]` (el resto sigue en cadena desde el anterior).
  *
- * Si el mismo tratamiento se elige otra vez seguido (p. ej. dos cortes para dos personas)
- * y no es el mismo profesional, arrancan a la misma hora en paralelo.
+ * - Con `attendeeKeys`: si un tratamiento es para otro miembro de la familia y tiene
+ *   otro especialista libre, arranca a la misma hora (en paralelo); si comparte especialista
+ *   o miembro, se encadena tras finalizar el anterior de ese especialista/miembro.
+ * - Sin `attendeeKeys`: si el mismo tratamiento se elige otra vez seguido y no es el mismo
+ *   profesional, arrancan a la misma hora en paralelo.
  */
 function endMinutesAfterChainService(
   services: readonly BookingServiceWithCategory[],
   serviceIndex: number,
   startMinutes: number,
   staffAssignments?: readonly (string | null | undefined)[],
+  attendeeKeys?: readonly (string | null | undefined)[],
 ): number {
   const segments = getOccupiedSegmentsForChainService(
     services,
     serviceIndex,
     startMinutes,
     staffAssignments,
+    attendeeKeys,
   )
   return Math.max(...segments.map((segment) => segment.startMinutes + segment.durationMinutes))
 }
@@ -103,11 +129,15 @@ function endMinutesAfterChainService(
 /** Cuántas instancias del primer servicio van en paralelo al inicio de la visita. */
 export function countLeadingParallelInstances(
   services: readonly { id: string }[],
+  staffAssignments?: readonly (string | null | undefined)[],
 ): number {
   if (services.length === 0) return 0
   const firstId = services[0]!.id
+  const firstStaff = staffAssignments?.[0] || ''
   let count = 1
   while (count < services.length && services[count]!.id === firstId) {
+    const currStaff = staffAssignments?.[count] || ''
+    if (firstStaff && currStaff && currStaff === firstStaff) break
     count += 1
   }
   return count
@@ -137,8 +167,10 @@ function buildChainStartMinutes(
   visitStartMinutes: number,
   overrides: ReadonlyArray<number | undefined>,
   staffAssignments?: readonly (string | null | undefined)[],
+  attendeeKeys?: readonly (string | null | undefined)[],
 ): number[] {
   const starts: number[] = []
+  const hasAttendees = Boolean(attendeeKeys?.length)
 
   for (let i = 0; i < services.length; i++) {
     let start: number
@@ -147,6 +179,52 @@ function buildChainStartMinutes(
       start = overrides[i]!
     } else if (i === 0) {
       start = visitStartMinutes
+    } else if (hasAttendees) {
+      const currAttendee = attendeeKeys![i] ?? ''
+      const currStaff = staffAssignments?.[i] ?? ''
+      const hasStaffList = Boolean(staffAssignments?.length)
+
+      let staffReady = visitStartMinutes
+      if (currStaff) {
+        for (let j = 0; j < i; j++) {
+          if ((staffAssignments?.[j] ?? '') === currStaff) {
+            staffReady = Math.max(
+              staffReady,
+              endMinutesAfterChainService(services, j, starts[j]!, staffAssignments, attendeeKeys),
+            )
+          }
+        }
+      } else if (!hasStaffList) {
+        // Sin asignación de profesionales explícita, asumir un único profesional (secuencial).
+        staffReady = endMinutesAfterChainService(
+          services,
+          i - 1,
+          starts[i - 1]!,
+          staffAssignments,
+          attendeeKeys,
+        )
+      }
+
+      const replacedColorIdx = findColorIndexReplacedByService(
+        services,
+        i,
+        staffAssignments,
+        attendeeKeys,
+      )
+      if (replacedColorIdx != null) {
+        start = Math.max(getWashPhaseStartMinutes(starts[replacedColorIdx]!), staffReady)
+      } else {
+        let personReady = visitStartMinutes
+        for (let j = 0; j < i; j++) {
+          if ((attendeeKeys![j] ?? '') === currAttendee) {
+            personReady = Math.max(
+              personReady,
+              endMinutesAfterChainService(services, j, starts[j]!, staffAssignments, attendeeKeys),
+            )
+          }
+        }
+        start = Math.max(personReady, staffReady)
+      }
     } else if (shouldStartInParallelWithPrevious(services, i, staffAssignments)) {
       start = starts[i - 1]!
     } else {
@@ -171,6 +249,7 @@ export function buildFlexibleServiceStartTimes(
   visitStartTime: string,
   overrides: ReadonlyArray<string | undefined> = [],
   staffAssignments?: readonly (string | null | undefined)[],
+  attendeeKeys?: readonly (string | null | undefined)[],
 ): string[] {
   const numericOverrides = overrides.map((override) =>
     override !== undefined && override !== '' ? timeToMinutes(override) : undefined,
@@ -180,6 +259,7 @@ export function buildFlexibleServiceStartTimes(
     timeToMinutes(visitStartTime),
     numericOverrides,
     staffAssignments,
+    attendeeKeys,
   ).map(minutesToTime)
 }
 
@@ -194,6 +274,7 @@ export function buildEarliestEditableServiceStartTimes(
   visitStartTime: string,
   overrides: ReadonlyArray<string | undefined> = [],
   staffAssignments?: readonly (string | null | undefined)[],
+  attendeeKeys?: readonly (string | null | undefined)[],
 ): string[] {
   return services.map((_, index) => {
     const cleared = overrides.map((override, j) => (j === index ? undefined : override))
@@ -202,6 +283,7 @@ export function buildEarliestEditableServiceStartTimes(
       visitStartTime,
       cleared,
       staffAssignments,
+      attendeeKeys,
     )[index]!
   })
 }
@@ -211,10 +293,12 @@ export function formatChainedAppointmentTimeRange(
   startTime: string,
   locale: 'es' | 'en' = 'es',
   staffAssignments?: readonly (string | null | undefined)[],
+  attendeeKeys?: readonly (string | null | undefined)[],
 ): string {
   if (services.length === 0) return startTime
   const endMinutes =
-    timeToMinutes(startTime) + getChainedBookingSpanMinutes(services, staffAssignments)
+    timeToMinutes(startTime) +
+    getChainedBookingSpanMinutes(services, staffAssignments, attendeeKeys)
   const connector = locale === 'en' ? ' to ' : ' a '
   return `${startTime}${connector}${minutesToTime(endMinutes)}`
 }

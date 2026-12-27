@@ -243,6 +243,8 @@ export async function isStaffFreeForServiceAt(
           options.chainServices,
           options.chainServiceIndex,
           startMinutes,
+          options.staffAssignments,
+          options.attendeeKeys,
         )
       : getOccupiedSegmentsForBooking(service.id, startMinutes, service.durationMinutes, {
           bookingPattern: service.bookingPattern,
@@ -270,6 +272,8 @@ export type SlotOptions = {
   allowAppointmentOverlap?: boolean
   /** Un profesional por tratamiento en visitas multi (cadena). */
   staffAssignments?: string[]
+  /** Clave de destinatario por tratamiento (visitas multi-miembro). */
+  attendeeKeys?: string[]
 }
 
 function resolveStaffChainServiceIndices(
@@ -328,6 +332,7 @@ function getOccupiedSegmentsForStaffChainSlot(
   visitStartMinutes: number,
   staffId: string,
   staffAssignments?: readonly string[],
+  attendeeKeys?: readonly string[],
 ): OccupiedSegment[] {
   const sameStaffAll = isSameStaffForAllChainServices(
     staffId,
@@ -335,7 +340,13 @@ function getOccupiedSegmentsForStaffChainSlot(
     staffAssignments,
   )
   if (sameStaffAll) {
-    return getChainedBookingSegments(services, visitStartMinutes, [], staffAssignments)
+    return getChainedBookingSegments(
+      services,
+      visitStartMinutes,
+      [],
+      staffAssignments,
+      attendeeKeys,
+    )
   }
 
   const startTimes = buildFlexibleServiceStartTimes(
@@ -343,6 +354,7 @@ function getOccupiedSegmentsForStaffChainSlot(
     minutesToTime(visitStartMinutes),
     [],
     staffAssignments,
+    attendeeKeys,
   ).map(timeToMinutes)
 
   const segments: OccupiedSegment[] = []
@@ -357,6 +369,7 @@ function getOccupiedSegmentsForStaffChainSlot(
         index,
         startTimes[index]!,
         staffAssignments,
+        attendeeKeys,
       ),
     )
   }
@@ -442,6 +455,7 @@ export async function getAvailableSlotsForServices(
         start,
         staffId,
         options.staffAssignments,
+        options.attendeeKeys,
       )
       if (
         !(await isBookingUnavailable(
@@ -515,6 +529,7 @@ export async function getOverHoursSlotsForServices(
         start,
         staffId,
         options.staffAssignments,
+        options.attendeeKeys,
       )
       const fitsWindow = segments.every((seg) =>
         segmentFitsInWorkWindows(seg.startMinutes, seg.durationMinutes, workWindows),
@@ -646,7 +661,11 @@ export async function getServiceDaySlotsForServices(
         ? serviceDurations[i]
         : s.durationMinutes,
   }))
-  const firstSpan = getFirstServiceBookingSpan(services)
+  const firstSpan = getFirstServiceBookingSpan(
+    services,
+    options.staffAssignments,
+    options.attendeeKeys,
+  )
   const candidateStarts = new Set<string>()
   const staffForFirst = await listStaffForService(serviceIds[0])
 
@@ -664,7 +683,7 @@ export async function getServiceDaySlotsForServices(
   }
 
   const slots: string[] = []
-  const parallelCount = countLeadingParallelInstances(services)
+  const parallelCount = countLeadingParallelInstances(services, options.staffAssignments)
   for (const start of [...candidateStarts].sort((a, b) => timeToMinutes(a) - timeToMinutes(b))) {
     let freeStaff = 0
     for (const member of staffForFirst) {

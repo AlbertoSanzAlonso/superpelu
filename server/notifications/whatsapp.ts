@@ -33,7 +33,10 @@ async function localizeWhatsAppRows(
   return { row: localizedRow!, groupRows: localizedGroup }
 }
 
-async function resolveWhatsAppAddressee(row: AppointmentRow): Promise<{
+async function resolveWhatsAppAddressee(
+  row: AppointmentRow,
+  groupRows?: AppointmentRow[],
+): Promise<{
   principalFirstName: string
   memberName: string | null
 }> {
@@ -45,12 +48,21 @@ async function resolveWhatsAppAddressee(row: AppointmentRow): Promise<{
     row.customer_name.trim().split(/\s+/)[0] ||
     row.customer_name
 
-  if (!row.customer_member_id) {
+  const effectiveRows = groupRows && groupRows.length > 0 ? groupRows : [row]
+  const distinctKeys = new Set(
+    effectiveRows.map((r) => (r.customer_member_id ? `member:${r.customer_member_id}` : '__self__')),
+  )
+  if (distinctKeys.size > 1) {
     return { principalFirstName, memberName: null }
   }
 
-  const member = await getCustomerMember(row.customer_phone, row.customer_member_id)
-  const memberName = member?.firstName.trim() || memberNameWithoutKinship(row.customer_name)
+  const targetRow = effectiveRows[0] ?? row
+  if (!targetRow.customer_member_id) {
+    return { principalFirstName, memberName: null }
+  }
+
+  const member = await getCustomerMember(targetRow.customer_phone, targetRow.customer_member_id)
+  const memberName = member?.firstName.trim() || memberNameWithoutKinship(targetRow.customer_name)
   return { principalFirstName, memberName: memberName || null }
 }
 
@@ -70,7 +82,7 @@ export async function buildAppointmentReminderMessage(row: AppointmentRow): Prom
     ? filterWhatsAppBookingGroupRows(await getAppointmentsByBookingGroup(row.booking_group_id))
     : undefined
   const localized = await localizeWhatsAppRows(row, groupRows)
-  const addressee = await resolveWhatsAppAddressee(localized.row)
+  const addressee = await resolveWhatsAppAddressee(localized.row, localized.groupRows)
   return buildWhatsAppAppointmentMessage(localized.row, 'reminder', {
     manageUrl: buildManageUrl(localized.row),
     groupRows: localized.groupRows,
@@ -83,7 +95,7 @@ export async function buildAppointmentCancelledMessage(
   groupRows?: AppointmentRow[],
 ): Promise<string> {
   const localized = await localizeWhatsAppRows(row, groupRows)
-  const addressee = await resolveWhatsAppAddressee(localized.row)
+  const addressee = await resolveWhatsAppAddressee(localized.row, localized.groupRows)
   return buildWhatsAppAppointmentMessage(localized.row, 'cancelled', {
     bookingUrl: buildBookingUrl(),
     groupRows: localized.groupRows,
@@ -102,7 +114,7 @@ export async function buildAppointmentVisitUpdatedMessage(
       )
     : undefined
   const localized = await localizeWhatsAppRows(row, groupRows)
-  const addressee = await resolveWhatsAppAddressee(localized.row)
+  const addressee = await resolveWhatsAppAddressee(localized.row, localized.groupRows)
   return buildWhatsAppAppointmentMessage(localized.row, 'updated', {
     manageUrl: buildManageUrl(localized.row),
     groupRows: localized.groupRows,
@@ -126,7 +138,7 @@ export async function buildAppointmentConfirmationMessage(
     ? filterWhatsAppBookingGroupRows(await getAppointmentsByBookingGroup(row.booking_group_id))
     : undefined
   const localized = await localizeWhatsAppRows(row, groupRows)
-  const addressee = await resolveWhatsAppAddressee(localized.row)
+  const addressee = await resolveWhatsAppAddressee(localized.row, localized.groupRows)
   return buildWhatsAppAppointmentMessage(localized.row, 'confirmation', {
     manageUrl: buildManageUrl(localized.row),
     groupRows: localized.groupRows,

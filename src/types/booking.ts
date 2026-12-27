@@ -160,6 +160,14 @@ export type BookingChainContinuation =
       }
     }
 
+export type ServiceMemberPayload = {
+  appointmentFor: 'self' | 'other'
+  memberId?: string
+  draftMemberKey?: string
+  memberName?: string
+  memberRelationship?: string
+}
+
 export type CreateAppointmentPayload = {
   serviceId?: string
   serviceIds?: string[]
@@ -184,4 +192,5 @@ export type CreateAppointmentPayload = {
   memberId?: string
   memberName?: string
   memberRelationship?: string
+  serviceMembers?: ServiceMemberPayload[]
 }

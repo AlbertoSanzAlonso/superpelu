@@ -135,6 +135,8 @@ export type AdminAppointmentPayload = {
   memberId?: string
   memberName?: string
   memberRelationship?: string
+  /** Destinatario individual por tratamiento (misma longitud que `serviceIds`). */
+  serviceMembers?: import('@/types/booking').ServiceMemberPayload[]
 }
 
 export type SeriesConflictResolution = {

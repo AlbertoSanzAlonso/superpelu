@@ -51,13 +51,11 @@ async function applyEditedMember(input: {
            SELECT color_group_id FROM appointments
            WHERE id = ${input.appointmentId} AND color_group_id IS NOT NULL
          )
-         OR target.booking_group_id = (
-           SELECT booking_group_id FROM appointments
-           WHERE id = ${input.appointmentId} AND booking_group_id IS NOT NULL
-         )
          OR target.series_id = (
            SELECT series_id FROM appointments
-           WHERE id = ${input.appointmentId} AND series_id IS NOT NULL
+           WHERE id = ${input.appointmentId}
+             AND series_id IS NOT NULL
+             AND booking_group_id IS NULL
          )
     `
     return
@@ -71,13 +69,11 @@ async function applyEditedMember(input: {
          SELECT color_group_id FROM appointments
          WHERE id = ${input.appointmentId} AND color_group_id IS NOT NULL
        )
-       OR target.booking_group_id = (
-         SELECT booking_group_id FROM appointments
-         WHERE id = ${input.appointmentId} AND booking_group_id IS NOT NULL
-       )
        OR target.series_id = (
          SELECT series_id FROM appointments
-         WHERE id = ${input.appointmentId} AND series_id IS NOT NULL
+         WHERE id = ${input.appointmentId}
+           AND series_id IS NOT NULL
+           AND booking_group_id IS NULL
        )
   `
 }
@@ -153,22 +149,37 @@ function shouldReplaceVisit(
 export async function updateAppointmentForStaff(
   appointmentId: string,
   staffId: string,
-  input: UpdateAppointmentInput,
+  rawInput: UpdateAppointmentInput,
 ): Promise<AppointmentRow> {
   const existing = await getAppointmentById(appointmentId)
   if (!existing || existing.status === 'cancelled' || existing.status === 'no_show') {
     throw new Error('CITA_NO_ENCONTRADA')
   }
-  if (existing.staff_id !== staffId && input.staffId === undefined) {
+  if (existing.staff_id !== staffId && rawInput.staffId === undefined) {
     throw new Error('CITA_NO_ENCONTRADA')
   }
+
+  const serviceIds = rawInput.serviceIds?.filter(Boolean) ?? []
+  const singleServiceMember =
+    serviceIds.length <= 1 && rawInput.serviceMembers?.length === 1
+      ? rawInput.serviceMembers[0]
+      : undefined
+  const input: UpdateAppointmentInput =
+    singleServiceMember && rawInput.appointmentFor === undefined
+      ? {
+          ...rawInput,
+          appointmentFor: singleServiceMember.appointmentFor,
+          memberId: singleServiceMember.memberId,
+          memberName: singleServiceMember.memberName,
+          memberRelationship: singleServiceMember.memberRelationship,
+        }
+      : rawInput
 
   const targetStaffId = input.staffId ?? existing.staff_id ?? staffId
   if (!targetStaffId) throw new Error('CITA_NO_ENCONTRADA')
 
   const date = input.date ?? existing.appointment_date
   const startTime = input.startTime ?? existing.start_time
-  const serviceIds = input.serviceIds?.filter(Boolean) ?? []
 
   // Edición desde agenda (admin/profesional): sin restricciones de hueco ni día laboral.
   const forceSchedule = true
@@ -429,6 +440,13 @@ async function replaceAppointment(
   // Borrar el grupo antiguo primero para que no bloquee la recreación.
   // Preferir DELETE por columna de grupo (evita ANY(...::uuid[]) con postgres.js).
   if (existing.booking_group_id) {
+    await sql`
+      DELETE FROM appointments
+      WHERE color_group_id IN (
+        SELECT color_group_id FROM appointments
+        WHERE booking_group_id = ${existing.booking_group_id} AND color_group_id IS NOT NULL
+      )
+    `
     await sql`DELETE FROM appointments WHERE booking_group_id = ${existing.booking_group_id}`
     // Lavados de color huérfanos (mismo color_group, sin booking_group).
     if (existing.color_group_id) {
@@ -469,15 +487,17 @@ async function replaceAppointment(
     memberId: input.memberId,
     memberName: input.memberName,
     memberRelationship: input.memberRelationship,
+    serviceMembers:
+      input.serviceMembers?.length === serviceIds.length ? input.serviceMembers : undefined,
     // Es una modificación: no mandar "cita nueva" ni confundir con cancelación.
     skipCustomerWhatsApp: true,
   })
 
-  if (input.appointmentFor == null) {
+  if (input.appointmentFor == null && !input.serviceMembers?.length) {
     await restoreMemberVisit(created, existing)
   }
   const saved =
-    input.appointmentFor != null || existing.customer_member_id
+    input.appointmentFor != null || Boolean(input.serviceMembers?.length) || existing.customer_member_id
       ? ((await getAppointmentById(created.id)) ?? created)
       : created
 

@@ -926,6 +926,7 @@ app.post('/api/appointments', async (c) => {
     memberId?: string
     memberName?: string
     memberRelationship?: string
+    serviceMembers?: import('@server/customers/members.js').ServiceMemberInput[]
   }>()
 
   const serviceIds =
@@ -1640,8 +1641,11 @@ app.post('/api/schedule/appointments/preview-series', async (c) => {
   if (!requireAdmin(auth)) return c.json({ error: 'No autorizado' }, 401)
   const body = await c.req.json<{
     staffId: string
+    staffAssignments?: string[]
     serviceIds?: string[]
     serviceId?: string
+    serviceStartTimes?: string[]
+    serviceDurations?: (number | null)[]
     date: string
     startTime: string
     customerName?: string
@@ -1654,6 +1658,7 @@ app.post('/api/schedule/appointments/preview-series', async (c) => {
     customerLocale?: 'es' | 'en'
     scope?: BlockScope
     endDate?: string
+    serviceMembers?: import('@server/customers/members.js').ServiceMemberInput[]
   }>()
   const ids = body.serviceIds?.length ? body.serviceIds : body.serviceId ? [body.serviceId] : []
   if (!body.staffId || ids.length === 0 || !body.date || !body.startTime) {
@@ -1667,7 +1672,10 @@ app.post('/api/schedule/appointments/preview-series', async (c) => {
     const result = await previewRecurringChainConflicts(
       {
         staffId: body.staffId,
+        staffAssignments: body.staffAssignments,
         serviceIds: ids,
+        serviceStartTimes: body.serviceStartTimes,
+        serviceDurations: body.serviceDurations,
         date: body.date,
         startTime: body.startTime,
         customerName: body.customerName,
@@ -1680,6 +1688,7 @@ app.post('/api/schedule/appointments/preview-series', async (c) => {
         customerLocale: body.customerLocale,
         scope,
         endDate: body.endDate,
+        serviceMembers: body.serviceMembers,
         forStaffPortal: true,
       },
       ids,
@@ -1722,6 +1731,7 @@ app.post('/api/schedule/appointments', async (c) => {
     memberId?: string
     memberName?: string
     memberRelationship?: string
+    serviceMembers?: import('@server/customers/members.js').ServiceMemberInput[]
   }>()
   const ids = body.serviceIds?.length ? body.serviceIds : body.serviceId ? [body.serviceId] : []
   const missing = staffPortalAppointmentMissingFields({
@@ -1770,6 +1780,7 @@ app.post('/api/schedule/appointments', async (c) => {
       memberId: body.memberId,
       memberName: body.memberName,
       memberRelationship: body.memberRelationship,
+      serviceMembers: body.serviceMembers,
     })
     const grouped =
       row.booking_group_id != null
@@ -1817,6 +1828,7 @@ app.patch('/api/schedule/appointments/:id', async (c) => {
     memberId?: string
     memberName?: string
     memberRelationship?: string
+    serviceMembers?: import('@server/customers/members.js').ServiceMemberInput[]
   }>()
   try {
     const row = await updateAppointmentForAdmin(c.req.param('id'), {

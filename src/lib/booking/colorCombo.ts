@@ -59,16 +59,26 @@ export function getColorWashReplacementIndex(
   services: readonly BookingServiceWithCategory[],
   colorIndex: number = findColorServiceIndex(services),
   staffAssignments?: readonly (string | null | undefined)[],
+  attendeeKeys?: readonly (string | null | undefined)[],
 ): number | null {
   if (colorIndex < 0 || colorIndex >= services.length) return null
   const colorService = services[colorIndex]!
   if (!serviceCanHaveWashReplacement(colorService)) return null
 
   const hasStaff = Boolean(staffAssignments?.length)
+  const hasAttendees = Boolean(attendeeKeys?.length)
+  const colorAttendee = hasAttendees ? (attendeeKeys![colorIndex] ?? '') : ''
 
   for (let nextIndex = colorIndex + 1; nextIndex < services.length; nextIndex++) {
-    if (!hasStaff) {
+    if (!hasStaff && !hasAttendees) {
       if (nextIndex !== colorIndex + 1) break
+    }
+
+    if (hasAttendees && (attendeeKeys![nextIndex] ?? '') !== colorAttendee) {
+      if (!hasStaff) {
+        continue
+      }
+      continue
     }
 
     const next = services[nextIndex]!
@@ -87,9 +97,13 @@ export function findColorIndexReplacedByService(
   services: readonly BookingServiceWithCategory[],
   serviceIndex: number,
   staffAssignments?: readonly (string | null | undefined)[],
+  attendeeKeys?: readonly (string | null | undefined)[],
 ): number | null {
   for (let colorIndex = 0; colorIndex < serviceIndex; colorIndex++) {
-    if (getColorWashReplacementIndex(services, colorIndex, staffAssignments) === serviceIndex) {
+    if (
+      getColorWashReplacementIndex(services, colorIndex, staffAssignments, attendeeKeys) ===
+      serviceIndex
+    ) {
       return colorIndex
     }
   }
@@ -99,8 +113,11 @@ export function findColorIndexReplacedByService(
 export function usesColorWashReplacement(
   services: readonly BookingServiceWithCategory[],
   staffAssignments?: readonly (string | null | undefined)[],
+  attendeeKeys?: readonly (string | null | undefined)[],
 ): boolean {
-  return services.some((_, i) => getColorWashReplacementIndex(services, i, staffAssignments) != null)
+  return services.some(
+    (_, i) => getColorWashReplacementIndex(services, i, staffAssignments, attendeeKeys) != null,
+  )
 }
 
 function applicationOnlyDuration(service: BookingServiceWithCategory): number {
@@ -118,11 +135,12 @@ export function getOccupiedSegmentsForChainService(
   serviceIndex: number,
   startMinutes: number,
   staffAssignments?: readonly (string | null | undefined)[],
+  attendeeKeys?: readonly (string | null | undefined)[],
 ): OccupiedSegment[] {
   const service = services[serviceIndex]!
   if (
     serviceCanHaveWashReplacement(service) &&
-    getColorWashReplacementIndex(services, serviceIndex, staffAssignments) != null
+    getColorWashReplacementIndex(services, serviceIndex, staffAssignments, attendeeKeys) != null
   ) {
     const pattern = service.bookingPattern
     if (pattern && findReplaceableWorkStepIndex(pattern) >= 0) {
@@ -139,12 +157,13 @@ export function getOccupiedSegmentsForChainService(
 export function getFirstServiceBookingSpan(
   services: readonly BookingServiceWithCategory[],
   staffAssignments?: readonly (string | null | undefined)[],
+  attendeeKeys?: readonly (string | null | undefined)[],
 ): number {
   if (services.length === 0) return 0
   const first = services[0]!
   if (
     serviceCanHaveWashReplacement(first) &&
-    getColorWashReplacementIndex(services, 0, staffAssignments) != null
+    getColorWashReplacementIndex(services, 0, staffAssignments, attendeeKeys) != null
   ) {
     const pattern = first.bookingPattern
     if (pattern && findReplaceableWorkStepIndex(pattern) >= 0) {

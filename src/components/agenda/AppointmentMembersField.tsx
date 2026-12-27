@@ -18,11 +18,13 @@ type Props = {
   titularName: string
   titularFirstName: string
   members: HouseholdMemberDraft[]
-  onChange: (members: HouseholdMemberDraft[]) => void
+  onChange: (members: HouseholdMemberDraft[], deletedMemberId?: string) => void
   phone?: string
   adminToken?: string
   staffToken?: string
   compact?: boolean
+  /** Si hay varios tratamientos, el destinatario se elige en cada tratamiento. */
+  multiTreatment?: boolean
 }
 
 export function AppointmentMembersField({
@@ -34,6 +36,7 @@ export function AppointmentMembersField({
   adminToken,
   staffToken,
   compact = false,
+  multiTreatment = false,
 }: Props) {
   const [open, setOpen] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -88,10 +91,17 @@ export function AppointmentMembersField({
       return
     }
     const id = `${NEW_MEMBER_ID_PREFIX}${crypto.randomUUID()}`
-    onChange([
-      ...members.map((member) => ({ ...member, attendee: false })),
-      { id, firstName: name, relationship: kinship, attendee: true },
-    ])
+    if (multiTreatment) {
+      onChange([
+        ...members,
+        { id, firstName: name, relationship: kinship, attendee: false },
+      ])
+    } else {
+      onChange([
+        ...members.map((member) => ({ ...member, attendee: false })),
+        { id, firstName: name, relationship: kinship, attendee: true },
+      ])
+    }
     setFirstName('')
     setRelationship('')
     setError('')
@@ -119,7 +129,10 @@ export function AppointmentMembersField({
           return
         }
       }
-      onChange(members.filter((member) => member.id !== pendingDelete.id))
+      onChange(
+        members.filter((member) => member.id !== pendingDelete.id),
+        pendingDelete.id,
+      )
       setPendingDelete(null)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo eliminar el miembro')
@@ -140,10 +153,50 @@ export function AppointmentMembersField({
     <fieldset className="space-y-2">
       <legend className={typography.label}>Miembros</legend>
       <p className={typography.caption}>
-        {titularName.trim()
-          ? `El titular sigue siendo ${titularName.trim()}. Elige un miembro si la cita es para otra persona.`
-          : 'Elige un miembro si la cita es para otra persona. El nombre de arriba es el titular.'}
+        {multiTreatment
+          ? titularName.trim()
+            ? `El titular es ${titularName.trim()}. Elige en cada tratamiento para qué miembro es la cita.`
+            : 'Elige en cada tratamiento para qué miembro de la familia es.'
+          : titularName.trim()
+            ? `El titular sigue siendo ${titularName.trim()}. Elige un miembro si la cita es para otra persona.`
+            : 'Elige un miembro si la cita es para otra persona. El nombre de arriba es el titular.'}
       </p>
+      {multiTreatment ? (
+        members.length > 0 ? (
+          <ul className="divide-y divide-gold/15 border border-gold/25 bg-cream">
+            {members.map((member) => {
+              const name = formatMemberAppointmentName(
+                member.firstName,
+                member.relationship,
+                titularFirstName,
+              )
+              return (
+                <li key={member.id} className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm">
+                  <span className="min-w-0 truncate text-charcoal">
+                    {name}
+                    {member.attendee ? (
+                      <span className="ml-1.5 text-xs text-gold">· en esta cita</span>
+                    ) : null}
+                  </span>
+                  <button
+                    type="button"
+                    className="shrink-0 cursor-pointer px-1.5 py-0.5 text-sm leading-none text-charcoal-muted hover:bg-red-50 hover:text-red-800 focus:outline-none focus:ring-2 focus:ring-gold/40"
+                    aria-label={`Eliminar ${name}`}
+                    title={`Eliminar ${name}`}
+                    onClick={() => setPendingDelete(member)}
+                  >
+                    ✕
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
+          <p className={`${typography.caption} text-charcoal-muted`}>
+            No hay otros miembros guardados todavía en este teléfono.
+          </p>
+        )
+      ) : (
       <div ref={menuRef} className="relative text-left">
         <span className={`${typography.label} mb-1 block`}>Esta cita es para</span>
         <button
@@ -221,6 +274,7 @@ export function AppointmentMembersField({
           </ul>
         )}
       </div>
+      )}
       {adding ? (
         <div className="space-y-2 rounded border border-gold/20 p-3">
           <div className="grid gap-2 sm:grid-cols-2">
@@ -247,7 +301,7 @@ export function AppointmentMembersField({
               className="ui-rounded cursor-pointer border border-gold bg-gold/10 px-3 py-1.5 text-sm text-charcoal hover:bg-gold/15 focus:outline-none focus:ring-2 focus:ring-gold/40"
               onClick={addMember}
             >
-              Usar en esta cita
+              {multiTreatment ? 'Añadir miembro' : 'Usar en esta cita'}
             </button>
             <button
               type="button"

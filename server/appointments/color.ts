@@ -72,6 +72,7 @@ export type InsertColorGroupParams = {
   durationMinutes: number
   customerName: string
   customerPhone: string
+  customerMemberId?: string | null
   customerEmail: string | null
   notes: string | null
   createdAt: string
@@ -108,6 +109,7 @@ async function insertWorkSegmentRow(
     startTime: string
     customerName: string
     customerPhone: string
+    customerMemberId?: string | null
     customerEmail: string | null
     notes: string | null
     createdAt: string
@@ -125,14 +127,14 @@ async function insertWorkSegmentRow(
     INSERT INTO appointments (
       id, staff_id, staff_name, service_id, service_name, duration_minutes,
       appointment_date, start_time,
-      customer_name, customer_phone, customer_email, notes,
+      customer_name, customer_phone, customer_member_id, customer_email, notes,
       status, created_at, reminder_sent_at, locale,
       color_group_id, color_group_role, booking_group_id, series_id, scope, origin
     ) VALUES (
       ${params.id}, ${params.staffId}, ${params.staffName},
       ${params.serviceId}, ${params.serviceName}, ${params.durationMinutes},
       ${params.date}, ${params.startTime},
-      ${params.customerName}, ${params.customerPhone}, ${params.customerEmail}, ${params.notes},
+      ${params.customerName}, ${params.customerPhone}, ${params.customerMemberId ?? null}, ${params.customerEmail}, ${params.notes},
       'confirmed', ${params.createdAt}, ${params.reminderSentAt}, ${params.locale},
       ${params.groupId}, ${params.role}, ${params.bookingGroupId ?? null},
       ${params.seriesId ?? null}, ${params.scope ?? null}, ${params.origin ?? null}
@@ -166,6 +168,7 @@ export async function insertColorBookingGroup(
       startTime: params.colorStartTime,
       customerName: params.customerName,
       customerPhone: params.customerPhone,
+      customerMemberId: params.customerMemberId,
       customerEmail: params.customerEmail,
       notes: params.notes,
       createdAt: params.createdAt,
@@ -193,6 +196,7 @@ export async function insertColorBookingGroup(
       startTime: minutesToTime(getWashPhaseStartMinutes(startMinutes)),
       customerName: params.customerName,
       customerPhone: params.customerPhone,
+      customerMemberId: params.customerMemberId,
       customerEmail: params.customerEmail,
       notes: params.notes,
       createdAt: params.createdAt,
@@ -270,6 +274,7 @@ export async function insertColorBookingGroup(
       startTime: minutesToTime(cursor),
       customerName: params.customerName,
       customerPhone: params.customerPhone,
+      customerMemberId: params.customerMemberId,
       customerEmail: params.customerEmail,
       notes: params.notes,
       createdAt: params.createdAt,
@@ -304,6 +309,7 @@ export async function insertTrailingWorkAfterReplacement(
     startTime: string
     customerName: string
     customerPhone: string
+    customerMemberId?: string | null
     customerEmail: string | null
     notes: string | null
     createdAt: string
@@ -342,6 +348,7 @@ export async function insertTrailingWorkAfterReplacement(
       startTime: minutesToTime(seg.startMinutes),
       customerName: params.customerName,
       customerPhone: params.customerPhone,
+      customerMemberId: params.customerMemberId,
       customerEmail: params.customerEmail,
       notes: params.notes,
       createdAt: params.createdAt,

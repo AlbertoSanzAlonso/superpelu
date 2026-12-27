@@ -21,6 +21,7 @@ const CLEAR_CUSTOMER_PATCH: Partial<AppointmentDraft> = {
   customerNotes: '',
   customerLocale: 'es',
   householdMembers: [],
+  serviceMemberIds: [],
 }
 
 function customerToDraftPatch(customer: CustomerDetail['customer']): Partial<AppointmentDraft> {
@@ -32,6 +33,7 @@ function customerToDraftPatch(customer: CustomerDetail['customer']): Partial<App
     customerNotes: customer.notes ?? '',
     customerLocale: normalizeLocale(customer.locale),
     householdMembers: householdMembersForAppointment(customer.members ?? [], null),
+    serviceMemberIds: [],
   }
 }
 
@@ -58,6 +60,32 @@ export function AppointmentCustomerEntry({
     draft.customerLastName,
   )
   const hasSelection = Boolean(draft.customerPhone.trim() || selectedLabel.trim())
+  const multiTreatment = draft.serviceIds.filter(Boolean).length > 1
+
+  function handleMembersChange(
+    householdMembers: AppointmentDraft['householdMembers'],
+    deletedMemberId?: string,
+  ) {
+    if (deletedMemberId) {
+      const nextServiceMemberIds = draft.serviceMemberIds.map((id) =>
+        id === deletedMemberId ? '' : id,
+      )
+      onDraftChange({ householdMembers, serviceMemberIds: nextServiceMemberIds })
+      return
+    }
+    if (!multiTreatment) {
+      const attendee = householdMembers.find((m) => m.attendee)
+      const nextServiceMemberIds =
+        draft.serviceIds.length > 0
+          ? draft.serviceIds.map((_, i) => (i === 0 ? (attendee?.id ?? '') : ''))
+          : attendee
+            ? [attendee.id]
+            : []
+      onDraftChange({ householdMembers, serviceMemberIds: nextServiceMemberIds })
+      return
+    }
+    onDraftChange({ householdMembers })
+  }
 
   function selectExisting(customer: CustomerDetail['customer']) {
     onDraftChange(customerToDraftPatch(customer))
@@ -114,7 +142,8 @@ export function AppointmentCustomerEntry({
             phone={draft.customerPhone}
             adminToken={adminToken}
             compact={compact}
-            onChange={(householdMembers) => onDraftChange({ householdMembers })}
+            multiTreatment={multiTreatment}
+            onChange={handleMembersChange}
           />
         )}
         {!hasSelection && (
@@ -163,7 +192,8 @@ export function AppointmentCustomerEntry({
         phone={draft.customerPhone}
         adminToken={adminToken}
         compact={compact}
-        onChange={(householdMembers) => onDraftChange({ householdMembers })}
+        multiTreatment={multiTreatment}
+        onChange={handleMembersChange}
       />
       <CustomerNotesWarningModal
         open={notesWarning != null}

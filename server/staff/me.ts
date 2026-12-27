@@ -167,6 +167,7 @@ me.post('/me/appointments/preview-series', async (c) => {
     customerLocale?: 'es' | 'en'
     endDate?: string
     guestCustomer?: boolean
+    serviceMembers?: import('@server/customers/members.js').ServiceMemberInput[]
   }>().catch(() => null)
   if (!body) {
     return c.json({ error: 'Datos incompletos' }, 400)
@@ -207,6 +208,7 @@ me.post('/me/appointments/preview-series', async (c) => {
         endDate: body.endDate,
         forStaffPortal: true,
         guestCustomer: body.guestCustomer,
+        serviceMembers: body.serviceMembers,
       },
       serviceIds,
     )
@@ -246,6 +248,7 @@ me.post('/me/appointments', async (c) => {
     memberId?: string
     memberName?: string
     memberRelationship?: string
+    serviceMembers?: import('@server/customers/members.js').ServiceMemberInput[]
   }>()
   const ids = body.serviceIds?.length ? body.serviceIds : body.serviceId ? [body.serviceId] : []
   const missing = staffPortalAppointmentMissingFields({
@@ -291,6 +294,7 @@ me.post('/me/appointments', async (c) => {
       memberId: body.memberId,
       memberName: body.memberName,
       memberRelationship: body.memberRelationship,
+      serviceMembers: body.serviceMembers,
     })
     return c.json({ appointment: rowToPublic(row) }, 201)
   } catch (err) {
@@ -326,6 +330,7 @@ me.patch('/me/appointments/:id', async (c) => {
     memberId?: string
     memberName?: string
     memberRelationship?: string
+    serviceMembers?: import('@server/customers/members.js').ServiceMemberInput[]
   }>()
   try {
     const row = await updateAppointmentForStaff(c.req.param('id'), staff!.id, {

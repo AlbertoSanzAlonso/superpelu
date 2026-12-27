@@ -114,6 +114,9 @@ export function previewMySeriesConflicts(
     notes?: string
     customerLocale?: 'es' | 'en'
     endDate?: string
+    guestCustomer?: boolean
+    updateCustomerLocale?: boolean
+    serviceMembers?: import('@/types/booking').ServiceMemberPayload[]
   },
 ) {
   return staffRequest<SeriesPreviewResult>('/me/appointments/preview-series', token, {
@@ -149,6 +152,7 @@ export function createMyAppointment(
     memberId?: string
     memberName?: string
     memberRelationship?: string
+    serviceMembers?: import('@/types/booking').ServiceMemberPayload[]
   },
 ) {
   return staffRequest<{ appointment: Appointment }>('/me/appointments', token, {
@@ -183,6 +187,7 @@ export function updateMyAppointment(
     memberId?: string
     memberName?: string
     memberRelationship?: string
+    serviceMembers?: import('@/types/booking').ServiceMemberPayload[]
   }>,
 ) {
   return staffRequest<{ appointment: Appointment }>(`/me/appointments/${id}`, token, {

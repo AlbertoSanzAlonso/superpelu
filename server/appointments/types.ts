@@ -1,7 +1,7 @@
 import type { Locale } from '@/i18n/types'
 import type { SeriesScope } from '@server/appointments/seriesDates.js'
 import type { SeriesConflictResolution } from '@server/appointments/recurringChain.js'
-import type { MemberLink } from '@server/customers/members.js'
+import type { MemberLink, ServiceMemberInput } from '@server/customers/members.js'
 
 export type CreateAppointmentInput = {
   serviceId?: string
@@ -69,6 +69,8 @@ export type CreateAppointmentInput = {
   memberName?: string
   /** Parentesco del miembro nuevo respecto al titular. */
   memberRelationship?: string
+  /** Destinatario por tratamiento (misma longitud que `serviceIds`). */
+  serviceMembers?: ServiceMemberInput[]
   /** Lo rellena el servidor al preparar la ficha; no lo envía el cliente. */
   memberLink?: MemberLink | null
 }
@@ -107,4 +109,6 @@ export type UpdateAppointmentInput = {
   memberId?: string
   memberName?: string
   memberRelationship?: string
+  /** Destinatario por tratamiento (misma longitud que `serviceIds`). */
+  serviceMembers?: ServiceMemberInput[]
 }

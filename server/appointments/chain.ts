@@ -7,6 +7,11 @@ import { buildFlexibleServiceStartTimes } from "@/lib/booking/combo"
 import { getColorWashReplacementIndex, findColorIndexReplacedByService, getOccupiedSegmentsForChainService } from "@/lib/booking/colorCombo"
 import { getReplaceableTrailingPolicy } from "@/lib/booking/servicePattern"
 import { upsertCustomerForBooking } from "@server/customers/index.js"
+import {
+  ensureMemberIdInTx,
+  planServiceBookingMembers,
+  resolveServiceAttendeeKeys,
+} from "@server/customers/members.js"
 import { afterAppointmentCreated } from "@server/appointments/createNotify.js"
 import { reminderSentAtForCreate } from "@server/appointments/reminderAtCreate.js"
 import { resolveAppointmentLocaleForCreate } from "@server/appointments/bookingLocale.js"
@@ -80,12 +85,14 @@ function resolveVisitServiceStartTimes(
   visitStartTime: string,
   serviceStartOverrides: readonly (string | undefined)[],
   staffAssignments?: readonly string[],
+  attendeeKeys?: readonly string[],
 ): string[] {
   return buildFlexibleServiceStartTimes(
     services,
     visitStartTime,
     serviceStartOverrides,
     staffAssignments,
+    attendeeKeys,
   )
 }
 
@@ -94,12 +101,14 @@ function buildPartialChainSegments(
   visitStartTime: string,
   assignments: readonly string[],
   serviceStartOverrides: readonly (string | undefined)[],
+  attendeeKeys?: readonly string[],
 ): BookingChainSegmentPlan[] {
   const serviceStartTimes = resolveVisitServiceStartTimes(
     services,
     visitStartTime,
     serviceStartOverrides,
     assignments,
+    attendeeKeys,
   )
   return assignments.map((staffId, serviceIndex) => ({
     serviceIndex,
@@ -146,7 +155,13 @@ export async function resolveChainContinuation(
   const overrides = serviceStartOverrides.length
     ? serviceStartOverrides
     : Array.from({ length: services.length }, () => undefined)
-  const serviceStartTimes = resolveVisitServiceStartTimes(services, visitStartTime, overrides)
+  const serviceStartTimes = resolveVisitServiceStartTimes(
+    services,
+    visitStartTime,
+    overrides,
+    staffAssignments,
+    options.attendeeKeys,
+  )
   const segments: BookingChainSegmentPlan[] = []
 
   for (let i = 0; i < staffAssignments.length; i++) {
@@ -160,6 +175,7 @@ export async function resolveChainContinuation(
           visitStartTime,
           staffAssignments,
           overrides,
+          options.attendeeKeys,
         ),
       }
     }
@@ -182,6 +198,8 @@ export async function resolveChainContinuation(
         services,
         visitStartTime,
         Array.from({ length: services.length }, () => undefined),
+        staffAssignments,
+        options.attendeeKeys,
       )[i]
       const postponeSlots = await getPostponeSlotsForService(
         date,
@@ -233,6 +251,7 @@ export async function resolveChainContinuation(
           visitStartTime,
           staffAssignments,
           overrides,
+          options.attendeeKeys,
         ),
       }
     }
@@ -278,6 +297,8 @@ export async function resolveChainContinuation(
     services,
     visitStartTime,
     Array.from({ length: services.length }, () => undefined),
+    staffAssignments,
+    options.attendeeKeys,
   )[nextIndex]
   const postponeSlots = await getPostponeSlotsForService(
     date,
@@ -337,6 +358,13 @@ export async function createChainedBookingAppointment(
         : s.durationMinutes,
   }))
 
+  const hasPerServiceMembers = Boolean(input.serviceMembers?.length)
+  const attendeeKeys = resolveServiceAttendeeKeys(
+    effectiveServices.length,
+    input.serviceMembers,
+    input,
+  )
+
   const { phone: customerPhone, nameSnapshot, profile, memberLink } = await upsertCustomerForBooking({
     customerFirstName: input.customerFirstName,
     customerLastName: input.customerLastName,
@@ -350,12 +378,32 @@ export async function createChainedBookingAppointment(
     returningCustomer: input.returningCustomer,
     forStaffPortal: input.forStaffPortal,
     guestCustomer: input.guestCustomer,
-    appointmentFor: input.appointmentFor,
-    memberId: input.memberId,
-    memberName: input.memberName,
-    memberRelationship: input.memberRelationship,
+    appointmentFor: hasPerServiceMembers ? 'self' : input.appointmentFor,
+    memberId: hasPerServiceMembers ? undefined : input.memberId,
+    memberName: hasPerServiceMembers ? undefined : input.memberName,
+    memberRelationship: hasPerServiceMembers ? undefined : input.memberRelationship,
   })
-  input.memberLink = memberLink
+  const memberPlans =
+    profile != null
+      ? await planServiceBookingMembers({
+          phone: profile.phone,
+          primaryFirstName: profile.first_name,
+          primaryLastName: profile.last_name ?? '',
+          count: effectiveServices.length,
+          serviceMembers: input.serviceMembers,
+          fallback: {
+            appointmentFor: input.appointmentFor,
+            memberId: input.memberId,
+            memberName: input.memberName,
+            memberRelationship: input.memberRelationship,
+          },
+        })
+      : Array.from({ length: effectiveServices.length }, () => ({
+          nameSnapshot,
+          memberLink: null,
+        }))
+  // Los miembros se enlazan fila a fila dentro de la transacción para soportar varios miembros por visita.
+  input.memberLink = profile == null ? memberLink : null
   const createdAt = new Date().toISOString()
   const locale = resolveAppointmentLocaleForCreate(input, profile)
   const reminderSentAt = reminderSentAtForCreate(input.date, input.startTime)
@@ -371,6 +419,7 @@ export async function createChainedBookingAppointment(
     input.startTime,
     rawServiceStartTimes,
     staffAssignments,
+    attendeeKeys,
   )
 
   const primaryId = await sql.begin(async (tx) => {
@@ -388,6 +437,7 @@ export async function createChainedBookingAppointment(
           i,
           allStartMinutes[i],
           staffAssignments,
+          attendeeKeys,
         )
         if (
           await isBookingUnavailable(
@@ -408,6 +458,8 @@ export async function createChainedBookingAppointment(
     let firstId: string | null = null
     const origin = input.forStaffPortal ? 'backoffice' : 'booking_page'
     const colorGroupIdByIndex = new Map<number, string>()
+    const createdNewMembers = new Map<string, string>()
+    const resolvedRowCustomer = new Map<number, { name: string; memberId: string | null }>()
 
     for (let i = 0; i < effectiveServices.length; i++) {
       const service = effectiveServices[i]
@@ -416,12 +468,21 @@ export async function createChainedBookingAppointment(
       if (!staff?.active) throw new Error('STAFF_INVALIDO')
       const serviceStartTime = serviceStartTimes[i]
       const serviceName = serviceDisplayName(service, locale)
+      const plan = memberPlans[i]!
+      const rowMemberId = await ensureMemberIdInTx(
+        tx,
+        customerPhone,
+        plan.memberLink,
+        createdNewMembers,
+      )
+      const rowCustomerName = plan.nameSnapshot
+      resolvedRowCustomer.set(i, { name: rowCustomerName, memberId: rowMemberId })
 
       if (serviceUsesLinkedWorkSegments(service)) {
         const colorGroup = await prepareColorBookingGroupIds(service)
         if (!colorGroup) throw new Error('SERVICIO_INVALIDO')
         const skipWash =
-          getColorWashReplacementIndex(effectiveServices, i, staffAssignments) != null
+          getColorWashReplacementIndex(effectiveServices, i, staffAssignments, attendeeKeys) != null
         const washServiceName = skipWash
           ? ''
           : await resolveWashServiceName(locale, service.bookingPattern)
@@ -438,8 +499,9 @@ export async function createChainedBookingAppointment(
             date: input.date,
             colorStartTime: serviceStartTime,
             durationMinutes: service.durationMinutes,
-            customerName: nameSnapshot,
+            customerName: rowCustomerName,
             customerPhone: customerPhone,
+            customerMemberId: rowMemberId,
             customerEmail: input.customerEmail?.trim() || null,
             notes: input.notes?.trim() || null,
             createdAt,
@@ -465,12 +527,12 @@ export async function createChainedBookingAppointment(
           INSERT INTO appointments (
             id, staff_id, staff_name, service_id, service_name, duration_minutes,
             appointment_date, start_time,
-            customer_name, customer_phone, customer_email, notes,
+            customer_name, customer_phone, customer_member_id, customer_email, notes,
             status, created_at, reminder_sent_at, locale, booking_group_id, origin
           ) VALUES (
             ${id}, ${staff.id}, ${staff.name}, ${service.id}, ${serviceName}, ${storedDuration},
             ${input.date}, ${serviceStartTime},
-            ${nameSnapshot}, ${customerPhone}, ${input.customerEmail?.trim() || null},
+            ${rowCustomerName}, ${customerPhone}, ${rowMemberId}, ${input.customerEmail?.trim() || null},
             ${input.notes?.trim() || null}, 'confirmed', ${createdAt}, ${reminderSentAt}, ${locale},
             ${bookingGroupId}, ${origin}
           )
@@ -484,6 +546,7 @@ export async function createChainedBookingAppointment(
         effectiveServices,
         i,
         staffAssignments,
+        attendeeKeys,
       )
       if (replacedIndex != null) {
         const prior = effectiveServices[replacedIndex]!
@@ -494,12 +557,14 @@ export async function createChainedBookingAppointment(
           const priorStaffId = staffAssignments[replacedIndex]
           const priorStaff = await getStaff(priorStaffId)
           const groupId = colorGroupIdByIndex.get(replacedIndex)
+          const priorCustomer = resolvedRowCustomer.get(replacedIndex)
           if (priorStaff?.active && groupId) {
             const segs = getOccupiedSegmentsForChainService(
               effectiveServices,
               i,
               timeToMinutes(serviceStartTime),
               staffAssignments,
+              attendeeKeys,
             )
             const endMin = Math.max(
               ...segs.map((seg) => seg.startMinutes + seg.durationMinutes),
@@ -514,8 +579,9 @@ export async function createChainedBookingAppointment(
                 bookingPattern: prior.bookingPattern,
                 date: input.date,
                 startTime: minutesToTime(endMin),
-                customerName: nameSnapshot,
+                customerName: priorCustomer?.name ?? rowCustomerName,
                 customerPhone: customerPhone,
+                customerMemberId: priorCustomer?.memberId ?? rowMemberId,
                 customerEmail: input.customerEmail?.trim() || null,
                 notes: input.notes?.trim() || null,
                 createdAt,

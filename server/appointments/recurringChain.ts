@@ -5,6 +5,11 @@ import { getStaff, listStaffForService, staffCanPerformService } from '@server/s
 import { buildFlexibleServiceStartTimes } from '@/lib/booking/combo'
 import { getColorWashReplacementIndex, getOccupiedSegmentsForChainService } from '@/lib/booking/colorCombo'
 import { upsertCustomerForBooking } from '@server/customers/index.js'
+import {
+  ensureMemberIdInTx,
+  planServiceBookingMembers,
+  resolveServiceAttendeeKeys,
+} from '@server/customers/members.js'
 import { resolveAppointmentLocaleForCreate } from '@server/appointments/bookingLocale.js'
 import { getBookingSpanMinutes, serviceUsesLinkedWorkSegments } from '@/lib/booking/occupancy'
 import { lockStaffDaysForBooking } from '@server/appointments/lock.js'
@@ -80,6 +85,7 @@ export async function previewRecurringChainConflicts(
         : s.durationMinutes,
   }))
   // Respetar los tiempos manuales que el usuario ha fijado para cada servicio
+  const attendeeKeys = resolveServiceAttendeeKeys(serviceIds.length, input.serviceMembers, input)
   const rawStartTimeOverrides =
     input.serviceStartTimes?.length === serviceIds.length ? input.serviceStartTimes : []
   const serviceStartTimes = buildFlexibleServiceStartTimes(
@@ -87,6 +93,7 @@ export async function previewRecurringChainConflicts(
     input.startTime,
     rawStartTimeOverrides,
     staffAssignments,
+    attendeeKeys,
   )
 
   const conflicts: SeriesDateConflict[] = []
@@ -106,6 +113,8 @@ export async function previewRecurringChainConflicts(
         forStaffPortal: true,
         chainServices: effectiveServices,
         chainServiceIndex: i,
+        staffAssignments,
+        attendeeKeys,
       }
 
       const isFree = await isStaffFreeForServiceAt(day, staffId, service, svcStart, chainOptions)
@@ -199,6 +208,8 @@ export async function createRecurringChainedAppointment(
         ? serviceDurations[i]
         : s.durationMinutes,
   }))
+  const hasPerServiceMembers = Boolean(input.serviceMembers?.length)
+  const attendeeKeys = resolveServiceAttendeeKeys(serviceIds.length, input.serviceMembers, input)
   // Respetar los tiempos manuales que el usuario ha fijado para cada servicio
   const rawStartTimeOverrides =
     input.serviceStartTimes?.length === serviceIds.length ? input.serviceStartTimes : []
@@ -207,6 +218,7 @@ export async function createRecurringChainedAppointment(
     input.startTime,
     rawStartTimeOverrides,
     staffAssignments,
+    attendeeKeys,
   )
 
   const { phone: customerPhone, nameSnapshot, profile, memberLink } = await upsertCustomerForBooking({
@@ -222,12 +234,31 @@ export async function createRecurringChainedAppointment(
     returningCustomer: input.returningCustomer,
     forStaffPortal: true,
     guestCustomer: input.guestCustomer,
-    appointmentFor: input.appointmentFor,
-    memberId: input.memberId,
-    memberName: input.memberName,
-    memberRelationship: input.memberRelationship,
+    appointmentFor: hasPerServiceMembers ? 'self' : input.appointmentFor,
+    memberId: hasPerServiceMembers ? undefined : input.memberId,
+    memberName: hasPerServiceMembers ? undefined : input.memberName,
+    memberRelationship: hasPerServiceMembers ? undefined : input.memberRelationship,
   })
-  input.memberLink = memberLink
+  const memberPlans =
+    profile != null
+      ? await planServiceBookingMembers({
+          phone: profile.phone,
+          primaryFirstName: profile.first_name,
+          primaryLastName: profile.last_name ?? '',
+          count: effectiveServices.length,
+          serviceMembers: input.serviceMembers,
+          fallback: {
+            appointmentFor: input.appointmentFor,
+            memberId: input.memberId,
+            memberName: input.memberName,
+            memberRelationship: input.memberRelationship,
+          },
+        })
+      : Array.from({ length: effectiveServices.length }, () => ({
+          nameSnapshot,
+          memberLink: null,
+        }))
+  input.memberLink = profile == null ? memberLink : null
   const createdAt = new Date().toISOString()
   const locale = resolveAppointmentLocaleForCreate(
     { ...input, forStaffPortal: true },
@@ -272,6 +303,7 @@ export async function createRecurringChainedAppointment(
         resolution.startTime,
         shiftedOverrides,
         dayStaffAssignments,
+        attendeeKeys,
       )
     }
 
@@ -295,6 +327,18 @@ export async function createRecurringChainedAppointment(
 
   await sql.begin(async (tx) => {
     await lockStaffDaysForBooking(tx, uniqueLockKeys)
+    const createdNewMembers = new Map<string, string>()
+    const resolvedRowCustomer: Array<{ name: string; memberId: string | null }> = []
+    for (let i = 0; i < effectiveServices.length; i++) {
+      const plan = memberPlans[i]!
+      const memberId = await ensureMemberIdInTx(
+        tx,
+        customerPhone,
+        plan.memberLink,
+        createdNewMembers,
+      )
+      resolvedRowCustomer.push({ name: plan.nameSnapshot, memberId })
+    }
 
     for (const dayPlan of datesToCreate) {
       const bookingGroupId = randomUUID()
@@ -307,6 +351,7 @@ export async function createRecurringChainedAppointment(
           i,
           timeToMinutes(serviceStartTime),
           dayPlan.staffAssignments,
+          attendeeKeys,
         )
         if (await isBookingUnavailable(tx, staffId, dayPlan.date, segments)) {
           throw new Error('HORARIO_ENCADENADO_NO_DISPONIBLE')
@@ -321,6 +366,7 @@ export async function createRecurringChainedAppointment(
         const serviceStartTime = dayPlan.serviceStartTimes[i]
         const serviceName = serviceDisplayName(service, locale)
         const reminderSentAt = reminderSentAtForCreate(dayPlan.date, dayPlan.serviceStartTimes[0]!)
+        const rowCustomer = resolvedRowCustomer[i]!
 
         if (serviceUsesLinkedWorkSegments(service)) {
           const colorGroup = await prepareColorBookingGroupIds(service)
@@ -330,6 +376,7 @@ export async function createRecurringChainedAppointment(
               effectiveServices,
               i,
               dayPlan.staffAssignments,
+              attendeeKeys,
             ) != null
           const washServiceName = skipWash
             ? ''
@@ -347,8 +394,9 @@ export async function createRecurringChainedAppointment(
               date: dayPlan.date,
               colorStartTime: serviceStartTime,
               durationMinutes: service.durationMinutes,
-              customerName: nameSnapshot,
+              customerName: rowCustomer.name,
               customerPhone: customerPhone,
+              customerMemberId: rowCustomer.memberId,
               customerEmail: input.customerEmail?.trim() || null,
               notes: input.notes?.trim() || null,
               createdAt,
@@ -376,12 +424,12 @@ export async function createRecurringChainedAppointment(
           INSERT INTO appointments (
             id, staff_id, staff_name, service_id, service_name, duration_minutes,
             appointment_date, start_time,
-            customer_name, customer_phone, customer_email, notes,
+            customer_name, customer_phone, customer_member_id, customer_email, notes,
             status, created_at, reminder_sent_at, locale, booking_group_id, series_id, scope
           ) VALUES (
             ${id}, ${staff.id}, ${staff.name}, ${service.id}, ${serviceName}, ${storedDuration},
             ${dayPlan.date}, ${serviceStartTime},
-            ${nameSnapshot}, ${customerPhone}, ${input.customerEmail?.trim() || null},
+            ${rowCustomer.name}, ${customerPhone}, ${rowCustomer.memberId}, ${input.customerEmail?.trim() || null},
             ${input.notes?.trim() || null}, 'confirmed', ${createdAt}, ${reminderSentAt}, ${locale},
             ${bookingGroupId}, ${seriesId}, ${scope}
           )

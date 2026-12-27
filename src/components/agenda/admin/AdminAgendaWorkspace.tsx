@@ -193,6 +193,7 @@ export function AdminAgendaWorkspace({
           onStaffChange={agenda.changeDetailStaff}
           onActiveStaffSync={agenda.syncDetailActiveStaff}
           appointment={agenda.viewingAppointment.apt}
+          groupAppointments={agenda.viewingGroupAppointments}
           customerRegistered={agenda.detailCustomerRegistered}
           draft={agenda.aptDraft}
           services={agenda.services}

@@ -6,7 +6,13 @@ import { AppointmentCustomerEntry } from '@/components/agenda/AppointmentCustome
 import { AppointmentCustomerFields } from '@/components/agenda/AppointmentCustomerFields'
 import { AppointmentMembersField } from '@/components/agenda/AppointmentMembersField'
 import { AppointmentRecurrenceFields } from '@/components/agenda/AppointmentRecurrenceFields'
-import type { AppointmentDraft } from '@/components/agenda/staff/types'
+import { TreatmentAttendeeField } from '@/components/agenda/TreatmentAttendeeField'
+import {
+  effectiveServiceMemberId,
+  syncHouseholdMembersAttendees,
+  type AppointmentDraft,
+  type HouseholdMemberDraft,
+} from '@/components/agenda/staff/types'
 import type { BookableService } from '@/types/booking'
 import { typography } from '@/styles/typography'
 import { usesColorSplitBooking } from '@/lib/booking/occupancy'
@@ -20,6 +26,7 @@ import {
 import { buildEditableServiceTimeOptions, ALL_DAY_SLOTS } from '@/lib/agenda/serviceTimeOptions'
 import { checkServiceOverlaps } from '@/lib/agenda/serviceOverlaps'
 import { formatCustomerDisplayName } from '@/lib/customer/name'
+import { formatMemberLabel } from '@/lib/customer/relationship'
 
 const fieldCompact = '!px-3 !py-2'
 const formCompactClass =
@@ -137,6 +144,39 @@ export function StaffAppointmentFormFields({
     [],
   )
 
+  const normalizeMemberIds = useCallback(
+    (
+      ids: string[],
+      currentDraft: Pick<AppointmentDraft, 'serviceIds' | 'serviceMemberIds' | 'householdMembers'>,
+    ): string[] => ids.map((_, i) => effectiveServiceMemberId(currentDraft, i)),
+    [],
+  )
+
+  const setMemberAtIndex = useCallback(
+    (index: number, memberId: string) => {
+      const nextIds = serviceIds.map((_, i) =>
+        i === index ? memberId : effectiveServiceMemberId(draft, i),
+      )
+      const nextMembers = syncHouseholdMembersAttendees(draft.householdMembers ?? [], nextIds)
+      onDraftChange({ serviceMemberIds: nextIds, householdMembers: nextMembers })
+    },
+    [serviceIds, draft, onDraftChange],
+  )
+
+  const addAndSelectMemberAtIndex = useCallback(
+    (index: number, member: HouseholdMemberDraft) => {
+      const nextIds = serviceIds.map((_, i) =>
+        i === index ? member.id : effectiveServiceMemberId(draft, i),
+      )
+      const nextMembers = syncHouseholdMembersAttendees(
+        [...(draft.householdMembers ?? []), member],
+        nextIds,
+      )
+      onDraftChange({ serviceMemberIds: nextIds, householdMembers: nextMembers })
+    },
+    [serviceIds, draft, onDraftChange],
+  )
+
   const setStaffAtIndex = useCallback(
     (index: number, staffId: string) => {
       const assignments = normalizeStaffAssignments(draft.serviceIds, draft.staffAssignments)
@@ -179,7 +219,14 @@ export function StaffAppointmentFormFields({
       if (index === 0 && id === '') {
         const hadService = serviceIds[0] !== ''
         if (hadService) {
-          onDraftChange({ serviceIds: [], serviceDurations: [], serviceStartTimes: [], staffAssignments: [], startTime: '' })
+          onDraftChange({
+            serviceIds: [],
+            serviceDurations: [],
+            serviceStartTimes: [],
+            staffAssignments: [],
+            serviceMemberIds: [],
+            startTime: '',
+          })
         }
         return
       }
@@ -198,6 +245,7 @@ export function StaffAppointmentFormFields({
       }
       const newTimes = normalizeStartTimes(next, draft.serviceStartTimes)
       const newAssignments = normalizeStaffAssignments(next, draft.staffAssignments)
+      const newMemberIds = normalizeMemberIds(next, draft)
       if (id) {
         newAssignments[index] = resolveStaffAssignmentForService(
           id,
@@ -209,9 +257,15 @@ export function StaffAppointmentFormFields({
           staffList ?? [],
         )
       }
-      onDraftChange({ serviceIds: next, serviceDurations: newDurations, serviceStartTimes: newTimes, staffAssignments: newAssignments })
+      onDraftChange({
+        serviceIds: next,
+        serviceDurations: newDurations,
+        serviceStartTimes: newTimes,
+        staffAssignments: newAssignments,
+        serviceMemberIds: newMemberIds,
+      })
     },
-    [serviceIds, draft.serviceDurations, draft.serviceStartTimes, draft.staffAssignments, defaultStaffId, services, staffWithCategories, staffList, onDraftChange, normalizeStartTimes, normalizeStaffAssignments],
+    [serviceIds, draft, defaultStaffId, services, staffWithCategories, staffList, onDraftChange, normalizeStartTimes, normalizeStaffAssignments, normalizeMemberIds],
   )
 
   const setServiceStartTime = useCallback(
@@ -233,21 +287,22 @@ export function StaffAppointmentFormFields({
     const newAssignments = normalizeStaffAssignments(next, draft.staffAssignments).map(
       (id) => id || defaultStaffId || '',
     )
+    const newMemberIds = normalizeMemberIds(next, draft)
     onDraftChange({
       serviceIds: next,
       serviceDurations: draft.serviceDurations,
       serviceStartTimes: newTimes,
       staffAssignments: newAssignments,
+      serviceMemberIds: newMemberIds,
     })
   }, [
     serviceIds,
-    draft.serviceDurations,
-    draft.serviceStartTimes,
-    draft.staffAssignments,
+    draft,
     defaultStaffId,
     onDraftChange,
     normalizeStartTimes,
     normalizeStaffAssignments,
+    normalizeMemberIds,
   ])
 
   const removeService = useCallback(
@@ -257,15 +312,24 @@ export function StaffAppointmentFormFields({
       const durations = normalizeDurations(serviceIds, draft.serviceDurations).filter((_, i) => i !== index)
       const times = normalizeStartTimes(serviceIds, draft.serviceStartTimes).filter((_, i) => i !== index)
       const assignments = normalizeStaffAssignments(serviceIds, draft.staffAssignments).filter((_, i) => i !== index)
+      const memberIds = normalizeMemberIds(serviceIds, draft)
+        .filter((_, i) => i !== index)
+        .slice(0, cleaned.length)
+      const householdMembers = syncHouseholdMembersAttendees(
+        draft.householdMembers ?? [],
+        memberIds,
+      )
       onDraftChange({
         serviceIds: cleaned,
         serviceDurations: durations,
         serviceStartTimes: times,
         staffAssignments: assignments,
+        serviceMemberIds: memberIds,
+        householdMembers,
         startTime: cleaned.length === 0 ? '' : times[0] || draft.startTime,
       })
     },
-    [serviceIds, draft.serviceDurations, draft.serviceStartTimes, draft.staffAssignments, draft.startTime, onDraftChange, normalizeStartTimes, normalizeStaffAssignments],
+    [serviceIds, draft, onDraftChange, normalizeStartTimes, normalizeStaffAssignments, normalizeMemberIds],
   )
 
   const setServiceDuration = useCallback(
@@ -286,16 +350,25 @@ export function StaffAppointmentFormFields({
       const newIds = [...serviceIds.filter((s) => s !== '')]
       const newDurations = normalizeDurations(serviceIds, draft.serviceDurations).filter(filledFilter)
       const newAssignments = normalizeStaffAssignments(serviceIds, draft.staffAssignments).filter(filledFilter)
+      const newMemberIds = normalizeMemberIds(serviceIds, draft).filter(filledFilter)
       const [movedId] = newIds.splice(fromIndex, 1)
       const [movedDuration] = newDurations.splice(fromIndex, 1)
       const [movedAssignment] = newAssignments.splice(fromIndex, 1)
+      const [movedMemberId] = newMemberIds.splice(fromIndex, 1)
       newIds.splice(toIndex, 0, movedId)
       newDurations.splice(toIndex, 0, movedDuration)
       newAssignments.splice(toIndex, 0, movedAssignment)
+      newMemberIds.splice(toIndex, 0, movedMemberId)
       // Limpiar horas manuales al reordenar: el encadenado recalcula automáticamente.
-      onDraftChange({ serviceIds: newIds, serviceDurations: newDurations, serviceStartTimes: [], staffAssignments: newAssignments })
+      onDraftChange({
+        serviceIds: newIds,
+        serviceDurations: newDurations,
+        serviceStartTimes: [],
+        staffAssignments: newAssignments,
+        serviceMemberIds: newMemberIds,
+      })
     },
-    [serviceIds, draft.serviceDurations, draft.staffAssignments, onDraftChange, normalizeStaffAssignments],
+    [serviceIds, draft, onDraftChange, normalizeStaffAssignments, normalizeMemberIds],
   )
 
   const chainedStartTimes = useMemo(() => {
@@ -327,11 +400,15 @@ export function StaffAppointmentFormFields({
     const staffForEntries = entries.map(
       (e) => draft.staffAssignments[e.formIndex] || defaultStaffId || '',
     )
+    const attendeesForEntries = entries.map((e) =>
+      effectiveServiceMemberId(draft, e.formIndex),
+    )
     const earliest = buildEarliestEditableServiceStartTimes(
       entries.map((e) => e.service),
       draft.startTime,
       entries.map((e) => e.override),
       staffForEntries,
+      attendeesForEntries,
     )
     const byFormIndex = draft.serviceIds.map(() => '')
     entries.forEach((entry, j) => {
@@ -344,13 +421,15 @@ export function StaffAppointmentFormFields({
     draft.serviceDurations,
     draft.serviceStartTimes,
     draft.staffAssignments,
+    draft.serviceMemberIds,
+    draft.householdMembers,
     defaultStaffId,
     services,
   ])
 
   const serviceOverlaps = useMemo(
-    () => checkServiceOverlaps(draft, services, defaultStaffId),
-    [draft, services, defaultStaffId],
+    () => checkServiceOverlaps(draft, services, defaultStaffId, chainedStartTimes),
+    [draft, services, defaultStaffId, chainedStartTimes],
   )
   const hasOverlaps = serviceOverlaps.length > 0
 
@@ -392,6 +471,19 @@ export function StaffAppointmentFormFields({
     [removeService],
   )
 
+  const titularDisplayName = formatCustomerDisplayName(
+    draft.customerFirstName,
+    draft.customerLastName,
+  )
+  const hasAnyAssignedMember = serviceIds.some((_, i) =>
+    Boolean(effectiveServiceMemberId(draft, i)),
+  )
+  const showAttendeePerService =
+    (!guestWithoutProfile || Boolean(draft.customerPhone.trim())) &&
+    (serviceIds.length > 1 ||
+      (draft.householdMembers?.length ?? 0) > 0 ||
+      hasAnyAssignedMember)
+
   const servicesSection = (
     <div className="space-y-2">
       <p className={`${typography.label} text-gold`}>Tratamientos</p>
@@ -413,8 +505,18 @@ export function StaffAppointmentFormFields({
             : draft.serviceStartTimes[index] || chainedStartTimes[index] || null
         const durationMin =
           draft.serviceDurations[index] ?? svc?.durationMinutes ?? null
+        const assignedMemberId = effectiveServiceMemberId(draft, index)
+        const assignedMember = assignedMemberId
+          ? (draft.householdMembers ?? []).find((m) => m.id === assignedMemberId)
+          : undefined
+        const attendeeSummary = assignedMember
+          ? formatMemberLabel(assignedMember.firstName, assignedMember.relationship)
+          : serviceIds.length > 1 && hasAnyAssignedMember
+            ? draft.customerFirstName.trim() || 'Titular'
+            : null
         const summaryParts = [
           svc?.nameEs ?? 'Tratamiento',
+          attendeeSummary,
           staffName,
           startLabel,
           durationMin != null ? `${durationMin} min` : null,
@@ -595,8 +697,26 @@ export function StaffAppointmentFormFields({
                       </div>
                     )
 
+                    const attendeeField = showAttendeePerService ? (
+                      <TreatmentAttendeeField
+                        value={assignedMemberId}
+                        titularName={titularDisplayName}
+                        titularFirstName={draft.customerFirstName}
+                        members={draft.householdMembers ?? []}
+                        onSelectMember={(memberId) => setMemberAtIndex(index, memberId)}
+                        onAddAndSelectMember={(member) => addAndSelectMemberAtIndex(index, member)}
+                        selectClassName={selectCn}
+                        compact={compact}
+                      />
+                    ) : null
+
                     if (!showStartTime) {
-                      return staffDurationRow
+                      return (
+                        <div className="space-y-2">
+                          {attendeeField}
+                          {staffDurationRow}
+                        </div>
+                      )
                     }
 
                     const timeField = (
@@ -618,6 +738,7 @@ export function StaffAppointmentFormFields({
                     if (isAdmin) {
                       return (
                         <div className="space-y-2">
+                          {attendeeField}
                           {timeField}
                           {staffDurationRow}
                         </div>
@@ -633,6 +754,7 @@ export function StaffAppointmentFormFields({
 
                     return (
                       <div className="space-y-2">
+                        {attendeeField}
                         {timeField}
                         {staffDurationRow}
                         {isOccupied && (
@@ -743,14 +865,35 @@ export function StaffAppointmentFormFields({
             onCustomerLocaleTouched={onCustomerLocaleTouched}
           />
           <AppointmentMembersField
-            titularName={formatCustomerDisplayName(draft.customerFirstName, draft.customerLastName)}
+            titularName={titularDisplayName}
             titularFirstName={draft.customerFirstName}
             members={draft.householdMembers ?? []}
             phone={draft.customerPhone}
             adminToken={adminToken}
             staffToken={staffToken}
             compact={compact}
-            onChange={(householdMembers) => onDraftChange({ householdMembers })}
+            multiTreatment={filledServiceCount > 1}
+            onChange={(householdMembers, deletedMemberId) => {
+              if (deletedMemberId) {
+                const nextServiceMemberIds = draft.serviceMemberIds.map((id) =>
+                  id === deletedMemberId ? '' : id,
+                )
+                onDraftChange({ householdMembers, serviceMemberIds: nextServiceMemberIds })
+                return
+              }
+              if (filledServiceCount <= 1) {
+                const attendee = householdMembers.find((m) => m.attendee)
+                const nextServiceMemberIds =
+                  draft.serviceIds.length > 0
+                    ? draft.serviceIds.map((_, i) => (i === 0 ? (attendee?.id ?? '') : ''))
+                    : attendee
+                      ? [attendee.id]
+                      : []
+                onDraftChange({ householdMembers, serviceMemberIds: nextServiceMemberIds })
+                return
+              }
+              onDraftChange({ householdMembers })
+            }}
           />
         </>
       )}

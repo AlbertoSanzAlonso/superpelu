@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   appointmentMemberBooking,
   appointmentToDraft,
+  buildServiceMembersPayload,
+  draftHasAnyOtherMember,
   EMPTY_APPOINTMENT_DRAFT,
   type AppointmentDraft,
 } from '@/components/agenda/staff/types'
@@ -360,6 +362,7 @@ export function useStaffAgenda(token: string) {
           normalizedStartTimes.length > 0 && normalizedStartTimes[0]
             ? normalizedStartTimes[0]
             : aptDraft.startTime
+        const serviceMembers = buildServiceMembersPayload(aptDraft, keptIndexes)
 
         if (editingId) {
           const defaultStaffId = schedule?.staffId ?? ''
@@ -389,7 +392,10 @@ export function useStaffAgenda(token: string) {
             ...(asGuest || (editingGuestPhone && !aptDraft.customerPhone.trim())
               ? { guestCustomer: true }
               : {}),
-            ...appointmentMemberBooking(aptDraft.householdMembers ?? [], { explicitSelf: true }),
+            ...(filteredIds.length <= 1
+              ? appointmentMemberBooking(aptDraft.householdMembers ?? [], { explicitSelf: true })
+              : {}),
+            serviceMembers,
           })
         } else {
           const isMultiTreatmentSeries = filteredIds.length > 1 && aptDraft.recurrenceScope === 'weekly'
@@ -411,6 +417,7 @@ export function useStaffAgenda(token: string) {
               ...(updateCustomerLocale ? { updateCustomerLocale: true } : {}),
               endDate: aptDraft.recurrenceEndDate || undefined,
               ...(asGuest ? { guestCustomer: true } : {}),
+              serviceMembers,
             })
             if (preview.conflicts.length > 0) {
               pendingNotifyWhatsAppRef.current = notifyFlag
@@ -445,7 +452,10 @@ export function useStaffAgenda(token: string) {
             ...(conflictResolutions ? { conflictResolutions } : {}),
             ...(asGuest ? { guestCustomer: true } : {}),
             ...(notifyFlag === true ? { notifyCustomerWhatsApp: true } : {}),
-            ...appointmentMemberBooking(aptDraft.householdMembers ?? []),
+            ...(filteredIds.length <= 1
+              ? appointmentMemberBooking(aptDraft.householdMembers ?? [])
+              : {}),
+            serviceMembers,
           })
         }
         setWhatsAppNotifyDialogOpen(false)
@@ -517,10 +527,7 @@ export function useStaffAgenda(token: string) {
         })
         return false
       }
-      if (
-        appointmentMemberBooking(aptDraft.householdMembers ?? []).appointmentFor === 'other' &&
-        !aptDraft.customerPhone.trim()
-      ) {
+      if (draftHasAnyOtherMember(aptDraft) && !aptDraft.customerPhone.trim()) {
         confirmUi.setConfirmDialog({
           title: 'Datos incompletos',
           message: 'Indica un teléfono para guardar el miembro.',

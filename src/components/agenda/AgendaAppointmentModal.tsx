@@ -2,7 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppointmentClientPanelEdit } from '@/components/agenda/AppointmentClientPanelEdit'
 import { AppointmentClientPanelView } from '@/components/agenda/AppointmentClientPanelView'
 import { AppointmentServiceBlocks } from '@/components/agenda/AppointmentServiceBlocks'
-import type { AppointmentDraft } from '@/components/agenda/staff/types'
+import { TreatmentAttendeeField } from '@/components/agenda/TreatmentAttendeeField'
+import {
+  effectiveServiceMemberId,
+  syncHouseholdMembersAttendees,
+  type AppointmentDraft,
+  type HouseholdMemberDraft,
+} from '@/components/agenda/staff/types'
 import { AppointmentModalFooter } from '@/components/agenda/AppointmentModalFooter'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ServiceCategoryPicker } from '@/components/shared/ServiceCategoryPicker'
@@ -38,6 +44,8 @@ type Props = {
   /** Actualiza el profesional activo sin tocar el resto de staffAssignments (multi-tratamiento). */
   onActiveStaffSync?: (staffId: string) => void
   appointment: DayScheduleAppointment
+  /** Todos los tratamientos de la visita (mismo `bookingGroupId`), si hay varios. */
+  groupAppointments?: DayScheduleAppointment[]
   customerRegistered: boolean
   draft: AppointmentDraft
   services: BookableService[]
@@ -79,6 +87,7 @@ export function AgendaAppointmentModal({
   onStaffChange,
   onActiveStaffSync,
   appointment,
+  groupAppointments,
   customerRegistered,
   draft,
   services,
@@ -180,11 +189,15 @@ export function AgendaAppointmentModal({
     const staffForEntries = entries.map(
       (e) => draft.staffAssignments[e.formIndex] || staffId,
     )
+    const attendeesForEntries = entries.map((e) =>
+      effectiveServiceMemberId(draft, e.formIndex),
+    )
     const earliest = buildEarliestEditableServiceStartTimes(
       entries.map((e) => e.service),
       draft.startTime,
       entries.map((e) => e.override),
       staffForEntries,
+      attendeesForEntries,
     )
     const byFormIndex = draft.serviceIds.map(() => '')
     entries.forEach((entry, j) => {
@@ -197,15 +210,48 @@ export function AgendaAppointmentModal({
     draft.serviceDurations,
     draft.serviceStartTimes,
     draft.staffAssignments,
+    draft.serviceMemberIds,
+    draft.householdMembers,
     staffId,
     services,
   ])
 
   const serviceOverlaps = useMemo(
-    () => checkServiceOverlaps(draft, services, staffId),
-    [draft, services, staffId],
+    () => checkServiceOverlaps(draft, services, staffId, chainedStartTimes),
+    [draft, services, staffId, chainedStartTimes],
   )
   const hasOverlaps = serviceOverlaps.length > 0
+
+  const normalizeMemberIds = useCallback(
+    (ids: string[], currentDraft: Pick<AppointmentDraft, 'serviceIds' | 'serviceMemberIds' | 'householdMembers'>) =>
+      ids.map((_, i) => effectiveServiceMemberId(currentDraft, i)),
+    [],
+  )
+
+  const setMemberAtIndex = useCallback(
+    (index: number, memberId: string) => {
+      const nextIds = serviceIds.map((_, i) =>
+        i === index ? memberId : effectiveServiceMemberId(draft, i),
+      )
+      const nextMembers = syncHouseholdMembersAttendees(draft.householdMembers ?? [], nextIds)
+      onDraftChange({ serviceMemberIds: nextIds, householdMembers: nextMembers })
+    },
+    [serviceIds, draft, onDraftChange],
+  )
+
+  const addAndSelectMemberAtIndex = useCallback(
+    (index: number, member: HouseholdMemberDraft) => {
+      const nextIds = serviceIds.map((_, i) =>
+        i === index ? member.id : effectiveServiceMemberId(draft, i),
+      )
+      const nextMembers = syncHouseholdMembersAttendees(
+        [...(draft.householdMembers ?? []), member],
+        nextIds,
+      )
+      onDraftChange({ serviceMemberIds: nextIds, householdMembers: nextMembers })
+    },
+    [serviceIds, draft, onDraftChange],
+  )
 
   const normalizeArr = useCallback(
     <T,>(ids: string[], arr: T[], fill: T): T[] => ids.map((_, i) => (i < arr.length ? arr[i] : fill)),
@@ -249,6 +295,7 @@ export function AgendaAppointmentModal({
             serviceStartTimes: [],
             serviceDurations: [],
             staffAssignments: [],
+            serviceMemberIds: [],
             startTime: '',
           })
         }
@@ -261,6 +308,8 @@ export function AgendaAppointmentModal({
         newDurations[index] = selectedService.durationMinutes
       }
       const newAssignments = normalizeArr(next, draft.staffAssignments, staffId)
+      const newStartTimes = normalizeArr(next, draft.serviceStartTimes, '')
+      const newMemberIds = normalizeMemberIds(next, draft)
       if (id) {
         newAssignments[index] = resolveStaffAssignmentForService(
           id,
@@ -274,22 +323,21 @@ export function AgendaAppointmentModal({
       }
       onDraftChange({
         serviceIds: next,
-        serviceStartTimes: draft.serviceStartTimes.length === next.length ? draft.serviceStartTimes : [],
+        serviceStartTimes: newStartTimes,
         serviceDurations: newDurations,
         staffAssignments: newAssignments,
+        serviceMemberIds: newMemberIds,
       })
     },
     [
-      draft.serviceIds,
-      draft.serviceStartTimes,
-      draft.serviceDurations,
-      draft.staffAssignments,
+      draft,
       services,
       staffId,
       staffWithCategories,
       staffOptions,
       onDraftChange,
       normalizeArr,
+      normalizeMemberIds,
     ],
   )
 
@@ -328,8 +376,15 @@ export function AgendaAppointmentModal({
     const newAssignments = normalizeArr(next, draft.staffAssignments, staffId).map(
       (id) => id || staffId,
     )
-    onDraftChange({ serviceIds: next, staffAssignments: newAssignments })
-  }, [serviceIds, draft.staffAssignments, staffId, onDraftChange, normalizeArr])
+    const newStartTimes = normalizeArr(next, draft.serviceStartTimes, '')
+    const newMemberIds = normalizeMemberIds(next, draft)
+    onDraftChange({
+      serviceIds: next,
+      staffAssignments: newAssignments,
+      serviceStartTimes: newStartTimes,
+      serviceMemberIds: newMemberIds,
+    })
+  }, [serviceIds, draft, staffId, onDraftChange, normalizeArr, normalizeMemberIds])
 
   const removeService = useCallback(
     (index: number) => {
@@ -347,15 +402,24 @@ export function AgendaAppointmentModal({
         draft.staffAssignments.length === serviceIds.length
           ? draft.staffAssignments.filter((_, i) => i !== index)
           : []
+      const memberIds = normalizeMemberIds(serviceIds, draft)
+        .filter((_, i) => i !== index)
+        .slice(0, cleaned.length)
+      const householdMembers = syncHouseholdMembersAttendees(
+        draft.householdMembers ?? [],
+        memberIds,
+      )
       onDraftChange({
         serviceIds: cleaned,
         serviceStartTimes: times,
         serviceDurations: durations,
         staffAssignments: assignments,
+        serviceMemberIds: memberIds,
+        householdMembers,
         startTime: cleaned.length === 0 ? '' : times[0] || draft.startTime,
       })
     },
-    [serviceIds, draft, onDraftChange],
+    [serviceIds, draft, onDraftChange, normalizeMemberIds],
   )
 
   if (!open) return null
@@ -382,6 +446,23 @@ export function AgendaAppointmentModal({
   const selectCn =
     'w-full cursor-pointer border border-gold/30 bg-cream px-3 py-1.5 text-sm outline-none focus:border-gold disabled:cursor-not-allowed disabled:opacity-50'
   const showReviewRequest = showCustomerHistory
+  const titularDisplayName = formatCustomerDisplayName(
+    draft.customerFirstName,
+    draft.customerLastName,
+  )
+  const hasAnyAssignedMember = serviceIds.some((_, i) =>
+    Boolean(effectiveServiceMemberId(draft, i)),
+  )
+  const showAttendeePerService =
+    (!guestWithoutProfile || Boolean(draft.customerPhone.trim())) &&
+    (serviceIds.length > 1 ||
+      (draft.householdMembers?.length ?? 0) > 0 ||
+      hasAnyAssignedMember)
+  const viewStaffSummary =
+    groupAppointments && groupAppointments.length > 1
+      ? [...new Set(groupAppointments.map((a) => a.staffName).filter(Boolean))].join(', ') ||
+        staffName
+      : staffName
 
   return (
     <div
@@ -442,10 +523,11 @@ export function AgendaAppointmentModal({
                     {formatDisplayDate(date)}
                   </p>
                   <p className={`${typography.caption} mb-2 text-charcoal-muted`}>
-                    Con {staffName}
+                    Con {viewStaffSummary}
                   </p>
                   <AppointmentServiceBlocks
                     appointment={appointment}
+                    groupAppointments={groupAppointments}
                     staffName={staffName}
                     services={services}
                   />
@@ -578,6 +660,20 @@ export function AgendaAppointmentModal({
                             : eligibleStaff.length > 1
                         return (
                         <div className="space-y-2">
+                          {showAttendeePerService && (
+                            <TreatmentAttendeeField
+                              value={effectiveServiceMemberId(draft, index)}
+                              titularName={titularDisplayName}
+                              titularFirstName={draft.customerFirstName}
+                              members={draft.householdMembers ?? []}
+                              onSelectMember={(memberId) => setMemberAtIndex(index, memberId)}
+                              onAddAndSelectMember={(member) =>
+                                addAndSelectMemberAtIndex(index, member)
+                              }
+                              selectClassName={selectCn}
+                              compact
+                            />
+                          )}
                           {index > 0 && (
                             <div>
                               <label className={`${typography.label} mb-0.5 block text-[10px]`}>

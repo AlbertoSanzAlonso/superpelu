@@ -236,6 +236,7 @@ export function useAdminAgenda(adminToken: string, date: string) {
     openNewAppointment: appointments.openNewAppointment,
     openNewAppointmentForActiveStaff,
     viewingAppointment: appointments.viewingAppointment,
+    viewingGroupAppointments: appointments.viewingGroupAppointments,
     detailEditMode: appointments.detailEditMode,
     detailCustomerRegistered: appointments.detailCustomerRegistered,
     setDetailCustomerRegistered: appointments.setDetailCustomerRegistered,

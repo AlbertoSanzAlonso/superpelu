@@ -18,6 +18,8 @@ export function checkServiceOverlaps(
   services: BookableService[],
   /** Profesional por defecto si `staffAssignments[i]` está vacío. */
   defaultStaffId?: string,
+  /** Horas calculadas automáticamente cuando `serviceStartTimes[i]` está vacío. */
+  fallbackStartTimes?: readonly string[],
 ): ServiceOverlap[] {
   const overlaps: ServiceOverlap[] = []
   const filteredIds = draft.serviceIds.filter((id) => id !== '')
@@ -39,7 +41,10 @@ export function checkServiceOverlaps(
   for (let i = 0; i < draft.serviceIds.length; i++) {
     const serviceId = draft.serviceIds[i]
     if (!serviceId) continue
-    const startTime = startTimes[i]
+    const startTime =
+      (i === 0 ? startTimes[0] || draft.startTime : startTimes[i]) ||
+      fallbackStartTimes?.[i] ||
+      ''
     const duration = durations[i]
 
     if (!startTime) continue

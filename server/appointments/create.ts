@@ -7,6 +7,7 @@ import { isStaffWorkingOnDate } from "@server/staff/availability.js"
 import { getStaff, staffCanPerformService } from "@server/staff/index.js"
 import { buildFlexibleServiceStartTimes } from "@/lib/booking/combo"
 import { upsertCustomerForBooking } from "@server/customers/index.js"
+import { resolveServiceAttendeeKeys } from "@server/customers/members.js"
 import { isBookingDateAllowed } from "@server/schedule/salonDay.js"
 import { afterAppointmentCreated } from "@server/appointments/createNotify.js"
 import { resolveAppointmentLocaleForCreate } from "@server/appointments/bookingLocale.js"
@@ -176,10 +177,25 @@ async function createRecurringStaffAppointment(
 }
 
 export async function createAppointment(
-  input: CreateAppointmentInput,
+  rawInput: CreateAppointmentInput,
 ): Promise<AppointmentRow> {
-  const serviceIds = normalizeServiceIds(input)
+  const serviceIds = normalizeServiceIds(rawInput)
   if (serviceIds.length === 0) throw new Error('SERVICIO_INVALIDO')
+
+  const singleMember =
+    serviceIds.length === 1 && rawInput.serviceMembers?.length === 1
+      ? rawInput.serviceMembers[0]
+      : undefined
+  const input: CreateAppointmentInput =
+    singleMember && rawInput.appointmentFor === undefined
+      ? {
+          ...rawInput,
+          appointmentFor: singleMember.appointmentFor,
+          memberId: singleMember.memberId,
+          memberName: singleMember.memberName,
+          memberRelationship: singleMember.memberRelationship,
+        }
+      : rawInput
 
   if (serviceIds.length > 1) {
     const staffAssignments =
@@ -228,6 +244,11 @@ export async function createAppointment(
           ? serviceDurations[i]
           : s.durationMinutes,
     }))
+    const attendeeKeys = resolveServiceAttendeeKeys(
+      serviceIds.length,
+      input.serviceMembers,
+      input,
+    )
     const rawServiceStartTimes =
       input.serviceStartTimes?.length === serviceIds.length
         ? input.serviceStartTimes
@@ -239,12 +260,14 @@ export async function createAppointment(
       input.startTime,
       rawServiceStartTimes,
       staffAssignments,
+      attendeeKeys,
     )
     const chainedDefault = buildFlexibleServiceStartTimes(
       effectiveServices,
       input.startTime,
       [],
       staffAssignments,
+      attendeeKeys,
     )
     const serviceStartOverrides = serviceStartTimes.map((time, index) =>
       time === chainedDefault[index] || !time ? undefined : time,
@@ -256,6 +279,8 @@ export async function createAppointment(
         excludeAppointmentId: input.excludeAppointmentId,
         serviceDurations,
         allowAppointmentOverlap: input.allowAppointmentOverlap,
+        staffAssignments,
+        attendeeKeys,
       })
       if (!daySlots.includes(input.startTime)) throw new Error('HORARIO_NO_DISPONIBLE')
 
@@ -269,6 +294,8 @@ export async function createAppointment(
           excludeAppointmentId: input.excludeAppointmentId,
           serviceDurations,
           allowAppointmentOverlap: input.allowAppointmentOverlap,
+          staffAssignments,
+          attendeeKeys,
         },
         serviceStartOverrides,
       )

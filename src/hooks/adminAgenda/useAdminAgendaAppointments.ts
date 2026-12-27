@@ -379,12 +379,14 @@ export function useAdminAgendaAppointments({
               detail.customer.members ?? [],
               apt.customerMemberId,
               apt.customerName,
+              siblings,
             ),
             notes: prev.notes,
             serviceIds: prev.serviceIds,
             serviceStartTimes: prev.serviceStartTimes,
             serviceDurations: prev.serviceDurations,
             staffAssignments: prev.staffAssignments,
+            serviceMemberIds: prev.serviceMemberIds,
             startTime: prev.startTime,
             date: prev.date,
           }))
@@ -648,8 +650,20 @@ export function useAdminAgendaAppointments({
     setCancelScopeGroupServices([])
   }, [])
 
+  const viewingGroupAppointments = useMemo(() => {
+    const groupId = viewingAppointment?.apt.bookingGroupId
+    if (!groupId) return undefined
+    const allApts = schedules.flatMap((s) => s.appointments)
+    const groupApts = allApts.filter(
+      (a) => a.bookingGroupId === groupId && a.colorGroupRole !== 'wash',
+    )
+    if (groupApts.length <= 1) return undefined
+    return [...groupApts].sort((a, b) => a.startTime.localeCompare(b.startTime))
+  }, [viewingAppointment, schedules])
+
   return {
     activeStaffId,
+    viewingGroupAppointments,
     scheduleForActiveStaff,
     services: servicesForPicker,
     catalogLoading,

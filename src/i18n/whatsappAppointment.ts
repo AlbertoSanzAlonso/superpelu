@@ -1,6 +1,7 @@
 import { GOOGLE_REVIEW_WRITE_URL } from '@/data/googleReview'
 import { isColorGroupWashRow } from '@/lib/booking/occupancy'
 import { formatDisplayDate } from '@/lib/core/dates'
+import { memberNameWithoutKinship } from '@/lib/customer/relationship'
 import type { AppointmentRow } from '@server/pg/types'
 import type { Locale } from './types'
 import { getTranslation } from './translations'
@@ -28,10 +29,25 @@ function resolveGroupRows(
   return rows.length > 0 ? rows : [row]
 }
 
+function hasMultipleDistinctAttendees(rows: AppointmentRow[]): boolean {
+  if (rows.length <= 1) return false
+  const keys = new Set(
+    rows.map((r) => (r.customer_member_id ? `member:${r.customer_member_id}` : `self:${r.customer_name}`)),
+  )
+  return keys.size > 1
+}
+
+function formatRowAttendeeShortName(apt: AppointmentRow, principalFirstName: string): string {
+  if (!apt.customer_member_id) return principalFirstName
+  const cleaned = memberNameWithoutKinship(apt.customer_name)
+  return cleaned || apt.customer_name
+}
+
 function appendServiceLines(
   lines: string[],
   rows: AppointmentRow[],
   wa: ReturnType<typeof getTranslation>['whatsappAppointment'],
+  principalFirstName: string,
 ): void {
   if (rows.length <= 1) {
     const apt = rows[0]
@@ -39,9 +55,15 @@ function appendServiceLines(
     return
   }
 
+  const showAttendeePerRow = hasMultipleDistinctAttendees(rows)
   lines.push(`💇 ${wa.treatmentsHeading}`)
   for (const apt of rows) {
-    lines.push(`   • ${apt.service_name}`)
+    if (showAttendeePerRow) {
+      const who = formatRowAttendeeShortName(apt, principalFirstName)
+      lines.push(`   • ${apt.service_name} — ${who}`)
+    } else {
+      lines.push(`   • ${apt.service_name}`)
+    }
   }
 }
 
@@ -64,8 +86,9 @@ export function buildWhatsAppAppointmentMessage(
     options?.principalFirstName?.trim() ||
     row.customer_name.trim().split(/\s+/)[0] ||
     row.customer_name
-  const memberName = options?.memberName?.trim() || null
   const groupRows = resolveGroupRows(row, options?.groupRows)
+  const multiAttendee = hasMultipleDistinctAttendees(groupRows)
+  const memberName = multiAttendee ? null : (options?.memberName?.trim() || null)
 
   const heading =
     kind === 'confirmation'
@@ -92,7 +115,7 @@ export function buildWhatsAppAppointmentMessage(
     `🕐 ${visitStart}`,
   ]
 
-  appendServiceLines(lines, groupRows, wa)
+  appendServiceLines(lines, groupRows, wa, firstName)
 
   if (kind === 'cancelled' || kind === 'no_show') {
     const rebookLabel = kind === 'no_show' ? wa.noShowRebookLabel : wa.bookAgainLabel

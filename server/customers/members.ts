@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { sql } from '@server/db.js'
+import type { DbClient } from '@server/appointments/lock.js'
 import type { CustomerMember } from '@/types/customers'
 import { formatCustomerDisplayName } from '@/lib/customer/name'
 import { normalizePhone } from '@/lib/customer/phone'
@@ -14,10 +15,20 @@ export type CustomerMemberInput = {
   relationship?: string
 }
 
+/** Destinatario individual de un tratamiento dentro de una visita. */
+export type ServiceMemberInput = {
+  appointmentFor: 'self' | 'other'
+  memberId?: string
+  /** Clave temporal del borrador (p. ej. `new:...`) para no duplicar si varios tratamientos usan el mismo miembro nuevo. */
+  draftMemberKey?: string
+  memberName?: string
+  memberRelationship?: string
+}
+
 /** Cómo enlazar la cita con un miembro tras crearla. */
 export type MemberLink =
   | { kind: 'existing'; memberId: string }
-  | { kind: 'new'; firstName: string; relationship: string }
+  | { kind: 'new'; firstName: string; relationship: string; dedupeKey?: string }
 
 type MemberRow = {
   id: string
@@ -259,6 +270,129 @@ export async function planBookingMember(input: {
     nameSnapshot: formatMemberAppointmentName(firstName, relationship, titularFirst),
     memberLink: { kind: 'new', firstName, relationship },
   }
+}
+
+export function serviceMemberAttendeeKey(entry?: ServiceMemberInput | null): string {
+  if (!entry || entry.appointmentFor !== 'other') return ''
+  const memberId = entry.memberId?.trim()
+  if (memberId) return `id:${memberId}`
+  const draftKey = entry.draftMemberKey?.trim()
+  if (draftKey) return `draft:${draftKey}`
+  const name = (entry.memberName ?? '').trim().toLowerCase()
+  const rel = clipMemberRelationship(entry.memberRelationship ?? '').toLowerCase()
+  return name ? `new:${name}:${rel}` : ''
+}
+
+export function resolveServiceAttendeeKeys(
+  count: number,
+  serviceMembers?: ServiceMemberInput[],
+  fallback?: {
+    appointmentFor?: 'self' | 'other'
+    memberId?: string
+    memberName?: string
+    memberRelationship?: string
+  },
+): string[] | undefined {
+  if (!serviceMembers?.length) return undefined
+  const fallbackEntry: ServiceMemberInput | undefined = fallback?.appointmentFor
+    ? {
+        appointmentFor: fallback.appointmentFor,
+        memberId: fallback.memberId,
+        memberName: fallback.memberName,
+        memberRelationship: fallback.memberRelationship,
+      }
+    : undefined
+  return Array.from({ length: count }, (_, i) =>
+    serviceMemberAttendeeKey(serviceMembers[i] ?? fallbackEntry),
+  )
+}
+
+export async function planServiceBookingMembers(input: {
+  phone: string
+  primaryFirstName: string
+  primaryLastName: string
+  count: number
+  serviceMembers?: ServiceMemberInput[]
+  fallback?: {
+    appointmentFor?: 'self' | 'other'
+    memberId?: string
+    memberName?: string
+    memberRelationship?: string
+  }
+}): Promise<Array<{ nameSnapshot: string; memberLink: MemberLink | null }>> {
+  const plans: Array<{ nameSnapshot: string; memberLink: MemberLink | null }> = []
+  for (let i = 0; i < input.count; i++) {
+    const entry = input.serviceMembers?.[i]
+    const planned = await planBookingMember({
+      phone: input.phone,
+      primaryFirstName: input.primaryFirstName,
+      primaryLastName: input.primaryLastName,
+      appointmentFor: entry ? entry.appointmentFor : input.fallback?.appointmentFor,
+      memberId: entry ? entry.memberId : input.fallback?.memberId,
+      memberName: entry ? entry.memberName : input.fallback?.memberName,
+      memberRelationship: entry ? entry.memberRelationship : input.fallback?.memberRelationship,
+    })
+    if (planned.memberLink?.kind === 'new') {
+      const dedupeKey =
+        entry?.draftMemberKey?.trim() ||
+        `${planned.memberLink.firstName.toLowerCase()}\0${planned.memberLink.relationship.toLowerCase()}`
+      plans.push({
+        nameSnapshot: planned.nameSnapshot,
+        memberLink: { ...planned.memberLink, dedupeKey },
+      })
+    } else {
+      plans.push(planned)
+    }
+  }
+  return plans
+}
+
+/**
+ * Resuelve o inserta (una sola vez por `dedupeKey`) el miembro dentro de una transacción
+ * para asignarlo directamente en `appointments.customer_member_id`.
+ */
+export async function ensureMemberIdInTx(
+  tx: DbClient,
+  phone: string,
+  link: MemberLink | null,
+  createdNewIds: Map<string, string>,
+): Promise<string | null> {
+  if (!link) return null
+  const normalizedPhone = normalizePhone(phone)
+  if (!normalizedPhone) throw new Error('TELEFONO_INVALIDO')
+
+  if (link.kind === 'existing') {
+    const found = await tx<{ id: string }[]>`
+      SELECT id FROM customer_members
+      WHERE id = ${link.memberId} AND phone = ${normalizedPhone}
+      LIMIT 1
+    `
+    if (found.length === 0) throw new Error('MIEMBRO_NO_ENCONTRADO')
+    return link.memberId
+  }
+
+  const dedupeKey =
+    link.dedupeKey || `${link.firstName.toLowerCase()}\0${link.relationship.toLowerCase()}`
+  const alreadyCreated = createdNewIds.get(dedupeKey)
+  if (alreadyCreated) return alreadyCreated
+
+  const now = new Date().toISOString()
+  const memberId = randomUUID()
+  await tx`
+    INSERT INTO customer_members (
+      id, phone, first_name, last_name, relationship, created_at, updated_at
+    ) VALUES (
+      ${memberId},
+      ${normalizedPhone},
+      ${link.firstName},
+      ${null},
+      ${link.relationship},
+      ${now},
+      ${now}
+    )
+  `
+  createdNewIds.set(dedupeKey, memberId)
+  return memberId
 }
 
 /** Escribe el miembro nuevo (si hace falta) y lo deja en todas las filas de la visita. */

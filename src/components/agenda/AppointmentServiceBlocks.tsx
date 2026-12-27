@@ -12,32 +12,41 @@ type Block = {
   colorGroupRole?: string | null
   staffLabel: string
   nameEn?: string
+  attendeeLabel?: string
 }
 
 type Props = {
   appointment: DayScheduleAppointment
+  /** Todos los tratamientos de la visita (mismo `bookingGroupId`), si hay varios. */
+  groupAppointments?: DayScheduleAppointment[]
   staffName: string
   services: BookableService[]
 }
 
-export function AppointmentServiceBlocks({ appointment, staffName, services }: Props) {
-  const linked = appointment.colorGroupLinked
-  const colorRole = appointment.colorGroupRole === 'color'
-  const washRole = appointment.colorGroupRole === 'wash'
-
-  const blocks: Block[] = []
+function appendAppointmentBlocks(
+  blocks: Block[],
+  apt: DayScheduleAppointment,
+  defaultStaffLabel: string,
+  services: BookableService[],
+  attendeeLabel?: string,
+) {
+  const linked = apt.colorGroupLinked
+  const colorRole = apt.colorGroupRole === 'color'
+  const washRole = apt.colorGroupRole === 'wash'
+  const staffLabel = apt.staffName || defaultStaffLabel
 
   if (colorRole && linked) {
-    const colorEn = services.find((s) => s.id === appointment.serviceId)?.nameEn ?? ''
+    const colorEn = services.find((s) => s.id === apt.serviceId)?.nameEn ?? ''
     const washEn = services.find((s) => s.id === linked.serviceId)?.nameEn ?? ''
     blocks.push({
-      startTime: appointment.startTime,
-      endTime: appointment.occupiedSlots[0]?.endTime ?? appointment.endTime,
-      serviceName: appointment.serviceName,
-      serviceId: appointment.serviceId,
-      categoryId: appointment.categoryId,
-      staffLabel: staffName,
+      startTime: apt.startTime,
+      endTime: apt.occupiedSlots[0]?.endTime ?? apt.endTime,
+      serviceName: apt.serviceName,
+      serviceId: apt.serviceId,
+      categoryId: apt.categoryId,
+      staffLabel,
       nameEn: colorEn,
+      attendeeLabel,
     })
     blocks.push({
       startTime: linked.startTime,
@@ -48,10 +57,14 @@ export function AppointmentServiceBlocks({ appointment, staffName, services }: P
       colorGroupRole: COLOR_GROUP_ROLE.wash,
       staffLabel: linked.staffName,
       nameEn: washEn,
+      attendeeLabel,
     })
-  } else if (washRole && linked) {
+    return
+  }
+
+  if (washRole && linked) {
     const colorEn = services.find((s) => s.id === linked.serviceId)?.nameEn ?? ''
-    const washEn = services.find((s) => s.id === appointment.serviceId)?.nameEn ?? ''
+    const washEn = services.find((s) => s.id === apt.serviceId)?.nameEn ?? ''
     blocks.push({
       startTime: linked.startTime,
       endTime: linked.endTime,
@@ -60,34 +73,62 @@ export function AppointmentServiceBlocks({ appointment, staffName, services }: P
       categoryId: linked.categoryId,
       staffLabel: linked.staffName,
       nameEn: colorEn,
+      attendeeLabel,
     })
     blocks.push({
-      startTime: appointment.startTime,
-      endTime: appointment.occupiedSlots[0]?.endTime ?? appointment.endTime,
-      serviceName: appointment.serviceName,
-      serviceId: appointment.serviceId,
-      categoryId: appointment.categoryId,
+      startTime: apt.startTime,
+      endTime: apt.occupiedSlots[0]?.endTime ?? apt.endTime,
+      serviceName: apt.serviceName,
+      serviceId: apt.serviceId,
+      categoryId: apt.categoryId,
       colorGroupRole: COLOR_GROUP_ROLE.wash,
-      staffLabel: staffName,
+      staffLabel,
       nameEn: washEn,
+      attendeeLabel,
     })
-  } else {
-    const serviceEn = services.find((s) => s.id === appointment.serviceId)?.nameEn ?? ''
-    const slots =
-      appointment.occupiedSlots.length > 0
-        ? appointment.occupiedSlots
-        : [{ startTime: appointment.startTime, endTime: appointment.endTime }]
-    for (const slot of slots) {
-      blocks.push({
-        startTime: slot.startTime,
-        endTime: slot.endTime,
-        serviceName: appointment.serviceName,
-        serviceId: appointment.serviceId,
-        categoryId: appointment.categoryId,
-        staffLabel: staffName,
-        nameEn: serviceEn,
-      })
-    }
+    return
+  }
+
+  const serviceEn = services.find((s) => s.id === apt.serviceId)?.nameEn ?? ''
+  const slots =
+    apt.occupiedSlots.length > 0
+      ? apt.occupiedSlots
+      : [{ startTime: apt.startTime, endTime: apt.endTime }]
+  for (const slot of slots) {
+    blocks.push({
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+      serviceName: apt.serviceName,
+      serviceId: apt.serviceId,
+      categoryId: apt.categoryId,
+      staffLabel,
+      nameEn: serviceEn,
+      attendeeLabel,
+    })
+  }
+}
+
+export function AppointmentServiceBlocks({
+  appointment,
+  groupAppointments,
+  staffName,
+  services,
+}: Props) {
+  const sourceList =
+    groupAppointments && groupAppointments.length > 1 ? groupAppointments : [appointment]
+  const distinctAttendees = new Set(sourceList.map((a) => a.customerName.trim())).size > 1
+  const hasAnyMember = sourceList.some((a) => Boolean(a.customerMemberId))
+  const showAttendee = distinctAttendees || hasAnyMember
+
+  const blocks: Block[] = []
+  for (const item of sourceList) {
+    appendAppointmentBlocks(
+      blocks,
+      item,
+      staffName,
+      services,
+      showAttendee ? item.customerName : undefined,
+    )
   }
 
   return (
@@ -101,16 +142,23 @@ export function AppointmentServiceBlocks({ appointment, staffName, services }: P
             block.colorGroupRole,
           )}`}
         >
-          <span className="tabular-nums">
-            {block.startTime}
-            {block.endTime !== block.startTime ? ` – ${block.endTime}` : ''}
-          </span>
-          {' — '}
-          {isColorGroupWashRow(block.colorGroupRole) && (
-            <WashPhaseIcon className="mr-0.5 inline h-3.5 w-3.5 align-[-2px] opacity-90" title="Lavado" />
+          <div>
+            <span className="tabular-nums">
+              {block.startTime}
+              {block.endTime !== block.startTime ? ` – ${block.endTime}` : ''}
+            </span>
+            {' — '}
+            {isColorGroupWashRow(block.colorGroupRole) && (
+              <WashPhaseIcon className="mr-0.5 inline h-3.5 w-3.5 align-[-2px] opacity-90" title="Lavado" />
+            )}
+            {block.serviceName}
+            {block.nameEn ? ` - ${block.nameEn}` : ''} ({block.staffLabel})
+          </div>
+          {block.attendeeLabel && (
+            <div className="mt-0.5 text-xs font-normal opacity-85">
+              Para: {block.attendeeLabel}
+            </div>
           )}
-          {block.serviceName}
-          {block.nameEn ? ` - ${block.nameEn}` : ''} ({block.staffLabel})
         </li>
       ))}
     </ul>

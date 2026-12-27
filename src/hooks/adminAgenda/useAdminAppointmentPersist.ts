@@ -5,7 +5,12 @@ import {
   previewSeriesConflicts,
   updateAdminAppointment,
 } from '@/lib/api'
-import { appointmentMemberBooking, type AppointmentDraft } from '@/components/agenda/staff/types'
+import {
+  appointmentMemberBooking,
+  buildServiceMembersPayload,
+  draftHasAnyOtherMember,
+  type AppointmentDraft,
+} from '@/components/agenda/staff/types'
 import type { StaffDaySchedule } from '@/types/booking'
 import type {
   SeriesPreviewResult,
@@ -131,7 +136,8 @@ export function useAdminAppointmentPersist({
         : undefined
     const visitStartTime =
       serviceStartTimes?.[0] || aptDraft.startTime
-    return { staffAssignments, serviceDurations, serviceStartTimes, visitStartTime }
+    const serviceMembers = buildServiceMembersPayload(aptDraft, keptIndexes)
+    return { staffAssignments, serviceDurations, serviceStartTimes, visitStartTime, serviceMembers }
   }
 
   const doPersistAppointment = useCallback(
@@ -152,8 +158,13 @@ export function useAdminAppointmentPersist({
       setError('')
       try {
         const filteredServiceIds = aptDraft.serviceIds.filter((s) => s !== '')
-        const { staffAssignments, serviceDurations, serviceStartTimes, visitStartTime } =
-          buildAlignedServiceFields(filteredServiceIds)
+        const {
+          staffAssignments,
+          serviceDurations,
+          serviceStartTimes,
+          visitStartTime,
+          serviceMembers,
+        } = buildAlignedServiceFields(filteredServiceIds)
         if (editingId) {
           const editDate = aptDraft.date || date
           await updateAdminAppointment(editingId, adminToken, {
@@ -178,7 +189,10 @@ export function useAdminAppointmentPersist({
             ...(guestCustomer || (editingGuestPhone && !aptDraft.customerPhone.trim())
               ? { guestCustomer: true }
               : {}),
-            ...appointmentMemberBooking(aptDraft.householdMembers ?? [], { explicitSelf: true }),
+            ...(filteredServiceIds.length <= 1
+              ? appointmentMemberBooking(aptDraft.householdMembers ?? [], { explicitSelf: true })
+              : {}),
+            serviceMembers,
           })
           await resyncAppointmentSnapshots?.({ notify: true })
         } else {
@@ -189,6 +203,7 @@ export function useAdminAppointmentPersist({
             const preview = await previewSeriesConflicts(
               {
                 staffId: activeStaffId,
+                staffAssignments,
                 serviceIds: filteredServiceIds,
                 serviceStartTimes,
                 serviceDurations,
@@ -205,6 +220,7 @@ export function useAdminAppointmentPersist({
                 scope: 'weekly',
                 endDate: aptDraft.recurrenceEndDate || undefined,
                 ...(guestCustomer ? { guestCustomer: true } : {}),
+                serviceMembers,
               },
               adminToken,
             )
@@ -242,7 +258,10 @@ export function useAdminAppointmentPersist({
               forceSchedule: true,
               ...(guestCustomer ? { guestCustomer: true } : {}),
               ...(notifyCustomerWhatsApp === true ? { notifyCustomerWhatsApp: true } : {}),
-              ...appointmentMemberBooking(aptDraft.householdMembers ?? []),
+              ...(filteredServiceIds.length <= 1
+                ? appointmentMemberBooking(aptDraft.householdMembers ?? [])
+                : {}),
+              serviceMembers,
             },
             adminToken,
           )
@@ -314,10 +333,7 @@ export function useAdminAppointmentPersist({
         showIncompleteAlert(missing)
         return false
       }
-      if (
-        appointmentMemberBooking(aptDraft.householdMembers ?? []).appointmentFor === 'other' &&
-        !aptDraft.customerPhone.trim()
-      ) {
+      if (draftHasAnyOtherMember(aptDraft) && !aptDraft.customerPhone.trim()) {
         showIncompleteAlert(['teléfono'], 'Indica un teléfono para guardar el miembro.')
         return false
       }
@@ -513,14 +529,22 @@ export function useAdminAppointmentPersist({
       setSeriesConflictBusy(true)
       try {
         const filteredServiceIds = aptDraft.serviceIds.filter((s) => s !== '')
+        const {
+          staffAssignments,
+          serviceDurations,
+          serviceStartTimes,
+          visitStartTime,
+          serviceMembers,
+        } = buildAlignedServiceFields(filteredServiceIds)
         await createAdminAppointment(
           {
             staffId: activeStaffId,
+            staffAssignments,
             serviceIds: filteredServiceIds,
-            serviceStartTimes: aptDraft.serviceStartTimes,
-            serviceDurations: aptDraft.serviceDurations,
+            serviceStartTimes,
+            serviceDurations,
             date,
-            startTime: aptDraft.startTime,
+            startTime: visitStartTime,
             customerFirstName: aptDraft.customerFirstName,
             customerLastName: aptDraft.customerLastName,
             customerPhone: aptDraft.customerPhone,
@@ -536,7 +560,10 @@ export function useAdminAppointmentPersist({
             ...(pendingNotifyWhatsAppRef.current === true
               ? { notifyCustomerWhatsApp: true }
               : {}),
-            ...appointmentMemberBooking(aptDraft.householdMembers ?? []),
+            ...(filteredServiceIds.length <= 1
+              ? appointmentMemberBooking(aptDraft.householdMembers ?? [])
+              : {}),
+            serviceMembers,
           },
           adminToken,
         )
