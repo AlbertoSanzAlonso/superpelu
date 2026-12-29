@@ -1,5 +1,6 @@
 import { brand } from '@/data/content'
 import { useTranslation } from '@/i18n/useTranslation'
+import { openRenovationNotice } from '@/lib/renovationNotice'
 import { Logo } from '@/components/ui/Logo'
 import { Button } from '@/components/ui/Button'
 import { typography } from '@/styles/typography'
@@ -43,7 +44,7 @@ export function Hero() {
         </p>
 
         <div className="animate-fade-up-delay flex flex-col items-center justify-center gap-4 sm:flex-row">
-          <Button href={brand.bookingOnline} variant="solid" size="lg">
+          <Button type="button" onClick={openRenovationNotice} variant="solid" size="lg">
             {t.nav.bookAppointment}
           </Button>
           <Button href="#servicios" variant="outline" size="lg">

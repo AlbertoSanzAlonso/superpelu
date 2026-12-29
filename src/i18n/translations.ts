@@ -430,6 +430,27 @@ const es = {
       'Hola, quiero reservar una cita en SuperPelu Benalmádena',
     highlights:
       'Hola, quiero reservar mechas o balayage en SuperPelu Benalmádena',
+    homeService:
+      'Hola, quiero reservar una cita de peluquería a domicilio. Mi nombre y zona son: ',
+  },
+  renovationNotice: {
+    floatingBadge: 'Aviso importante · Reforma',
+    floatingCta: 'Peluquería a domicilio',
+    eyebrow: 'Aviso temporal · Reforma del salón',
+    title: 'Peluquería a domicilio',
+    scriptSubtitle: 'Hairdressing at home',
+    dates: 'Del 1 de enero al 1 de febrero de 2027',
+    lead: 'Mientras reformamos el salón, vamos a tu casa.',
+    imageAlt: 'Servicio de peluquería a domicilio de Superpelu Hair Studio',
+    steps: [
+      'Envíanos tu nombre y zona por WhatsApp.',
+      'Dinos qué servicio, día y hora prefieres.',
+      'Confirmamos contigo la cita y la dirección.',
+    ],
+    whatsappOnly: 'Citas solo por WhatsApp',
+    whatsappPhone: '+34 604 808 312',
+    ctaWhatsApp: 'Reservar por WhatsApp',
+    closeNotice: 'Entendido',
   },
   whatsappAppointment: {
     greeting: (name: string) => `Hola, ${name} 👋`,
@@ -1085,6 +1106,27 @@ const en = {
       'Hello, I would like to book an appointment at SuperPelu Benalmádena',
     highlights:
       'Hello, I would like to book highlights or balayage at SuperPelu Benalmádena',
+    homeService:
+      'Hello, I would like to book a home hairdressing appointment. My name and area are: ',
+  },
+  renovationNotice: {
+    floatingBadge: 'Important notice · Renovation',
+    floatingCta: 'Hairdressing at home',
+    eyebrow: 'Temporary notice · Salon renovation',
+    title: 'Hairdressing at home',
+    scriptSubtitle: 'Peluquería a domicilio',
+    dates: '1 January – 1 February 2027',
+    lead: 'We’ll come to you while we renovate the salon.',
+    imageAlt: 'Superpelu Hair Studio home hairdressing service',
+    steps: [
+      'Message us on WhatsApp with your name and area.',
+      'Tell us which service, day and time you’d like.',
+      'We’ll confirm your appointment and address with you.',
+    ],
+    whatsappOnly: 'WhatsApp bookings only',
+    whatsappPhone: '+34 604 808 312',
+    ctaWhatsApp: 'Book on WhatsApp',
+    closeNotice: 'Got it',
   },
   whatsappAppointment: {
     greeting: (name: string) => `Hello, ${name} 👋`,

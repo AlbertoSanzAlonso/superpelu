@@ -37,6 +37,7 @@
     "src/lib/api",
     "src/lib/booking/calendar.ts",
     "src/lib/supabaseClient.ts",
+    "src/lib/renovationNotice.ts",
     "src/data/galleryImages.ts",
     "src/data/marketingServices.ts",
     "src/data/galleryContent.ts"

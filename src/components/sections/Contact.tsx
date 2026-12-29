@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { brand } from '@/data/content'
 import { getBookingOptions, whatsappUrl } from '@/i18n/helpers'
 import { useTranslation } from '@/i18n/useTranslation'
+import { openRenovationNotice } from '@/lib/renovationNotice'
 import { Section } from '@/components/ui/Section'
 import { Button } from '@/components/ui/Button'
 import { typography } from '@/styles/typography'
@@ -69,9 +70,15 @@ export function Contact() {
               </div>
               <h3 className={`${typography.h3} mb-2 text-gold`}>{option.title}</h3>
               <p className={`${typography.body} mb-6 flex-1`}>{option.description}</p>
-              <Button {...optionLink} variant="outline" size="md">
-                {option.label}
-              </Button>
+              {option.id === 'online' ? (
+                <Button type="button" onClick={openRenovationNotice} variant="outline" size="md">
+                  {option.label}
+                </Button>
+              ) : (
+                <Button {...optionLink} variant="outline" size="md">
+                  {option.label}
+                </Button>
+              )}
             </article>
           )
         })}
@@ -131,10 +138,10 @@ export function Contact() {
         </div>
 
         <div className="mt-10 flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
-          <Button href={brand.bookingOnline} variant="solid" size="lg">
+          <Button type="button" onClick={openRenovationNotice} variant="solid" size="lg">
             {t.nav.bookAppointmentOnline}
           </Button>
-          <Button href={whatsappUrl(locale)} variant="outline" size="lg">
+          <Button href={whatsappUrl(locale, 'homeService')} variant="outline" size="lg">
             <WhatsAppIcon className="mr-2 h-5 w-5" />
             {t.common.whatsapp}
           </Button>

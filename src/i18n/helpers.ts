@@ -17,7 +17,10 @@ export function categoryLabelForLocale(
   return labels[categoryId as ServiceCategoryId] ?? categoryId
 }
 
-export function whatsappUrl(locale: Locale, variant: 'default' | 'highlights' = 'default'): string {
+export function whatsappUrl(
+  locale: Locale,
+  variant: 'default' | 'highlights' | 'homeService' = 'default',
+): string {
   const text = getTranslation(locale).whatsapp[variant]
   return `https://wa.me/34604808312?text=${encodeURIComponent(text)}`
 }

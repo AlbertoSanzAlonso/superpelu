@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { brand } from '@/data/content'
 import { useTranslation } from '@/i18n/useTranslation'
 import { whatsappUrl } from '@/i18n/helpers'
+import { openRenovationNotice } from '@/lib/renovationNotice'
 import {
   hasAcceptedThirdPartyCookies,
   writeCookieConsent,
@@ -60,7 +61,7 @@ export function Studio() {
             </ul>
 
             <div className="flex flex-col items-center gap-4 sm:flex-row lg:justify-start">
-              <Button href={brand.bookingOnline} variant="solid" size="md">
+              <Button type="button" onClick={openRenovationNotice} variant="solid" size="md">
                 {t.nav.bookAppointment}
               </Button>
               <Button href={whatsappUrl(locale)} variant="outline" size="md">
