@@ -436,7 +436,7 @@ const es = {
   renovationNotice: {
     floatingBadge: 'Aviso importante · Reforma',
     floatingCta: 'Peluquería a domicilio',
-    eyebrow: 'Aviso temporal · Reforma del salón',
+    eyebrow: 'Aviso - Reforma del salón',
     title: 'Peluquería a domicilio',
     scriptSubtitle: 'Hairdressing at home',
     dates: 'Del 1 de enero al 1 de febrero de 2027',
@@ -1112,7 +1112,7 @@ const en = {
   renovationNotice: {
     floatingBadge: 'Important notice · Renovation',
     floatingCta: 'Hairdressing at home',
-    eyebrow: 'Temporary notice · Salon renovation',
+    eyebrow: 'Notice - Salon renovation',
     title: 'Hairdressing at home',
     scriptSubtitle: 'Peluquería a domicilio',
     dates: '1 January – 1 February 2027',
