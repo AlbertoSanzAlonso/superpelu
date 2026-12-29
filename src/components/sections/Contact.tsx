@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { brand } from '@/data/content'
 import { getBookingOptions, whatsappUrl } from '@/i18n/helpers'
 import { useTranslation } from '@/i18n/useTranslation'
-import { openRenovationNotice } from '@/lib/renovationNotice'
+import { openRenovationNotice, RENOVATION_NOTICE_ENABLED } from '@/lib/renovationNotice'
 import { Section } from '@/components/ui/Section'
 import { Button } from '@/components/ui/Button'
 import { typography } from '@/styles/typography'
@@ -141,7 +141,11 @@ export function Contact() {
           <Button type="button" onClick={openRenovationNotice} variant="solid" size="lg">
             {t.nav.bookAppointmentOnline}
           </Button>
-          <Button href={whatsappUrl(locale, 'homeService')} variant="outline" size="lg">
+          <Button
+            href={whatsappUrl(locale, RENOVATION_NOTICE_ENABLED ? 'homeService' : 'default')}
+            variant="outline"
+            size="lg"
+          >
             <WhatsAppIcon className="mr-2 h-5 w-5" />
             {t.common.whatsapp}
           </Button>

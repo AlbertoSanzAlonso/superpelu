@@ -2,8 +2,8 @@ import { whatsappUrl } from '@/i18n/helpers'
 import { useTranslation } from '@/i18n/useTranslation'
 import { BrandWatermark } from '@/components/ui/BrandWatermark'
 import { Button } from '@/components/ui/Button'
-import { WhatsAppIcon } from '@/components/ui/Icons'
 import { Logo } from '@/components/ui/Logo'
+import { SocialIcon } from '@/components/ui/SocialIcon'
 import { typography } from '@/styles/typography'
 
 type RenovationNoticeContentProps = {
@@ -107,9 +107,9 @@ export function RenovationNoticeContent({
             href={waHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-1.5 inline-flex items-center justify-center gap-2 font-serif text-xl tracking-wider text-charcoal transition-colors hover:text-gold-dark sm:text-2xl"
+            className="mt-1.5 inline-flex items-center justify-center gap-2.5 font-serif text-xl tracking-wider text-charcoal transition-colors hover:text-gold-dark sm:text-2xl"
           >
-            <WhatsAppIcon className="h-5 w-5 text-gold sm:h-6 sm:w-6" />
+            <SocialIcon name="whatsapp" className="h-6 w-6 shrink-0 text-gold sm:h-7 sm:w-7" />
             <span>{notice.whatsappPhone}</span>
           </a>
 
@@ -122,7 +122,7 @@ export function RenovationNoticeContent({
               size="md"
               className="w-full sm:w-auto"
             >
-              <WhatsAppIcon className="mr-2 h-4 w-4" />
+              <SocialIcon name="whatsapp" className="mr-2.5 h-5 w-5 shrink-0 sm:h-6 sm:w-6" />
               {notice.ctaWhatsApp}
             </Button>
             {onClose && (

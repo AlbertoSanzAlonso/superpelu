@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { RenovationNoticeContent } from '@/components/layout/RenovationNoticeContent'
-import { WhatsAppIcon } from '@/components/ui/Icons'
+import { SocialIcon } from '@/components/ui/SocialIcon'
 import { useTranslation } from '@/i18n/useTranslation'
 import {
   isRenovationNoticeDismissedInSession,
@@ -74,8 +74,8 @@ export function RenovationNoticePopup() {
             onClick={() => setOpen(true)}
             className="ui-rounded group flex cursor-pointer items-center gap-3 border border-gold/55 bg-cream/95 px-4 py-2.5 text-left shadow-[0_12px_32px_-12px_rgba(44,40,37,0.4)] backdrop-blur-md transition-all duration-300 hover:-translate-y-0.5 hover:border-gold hover:bg-cream hover:shadow-[0_16px_38px_-12px_rgba(184,145,70,0.45)]"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-gold-light via-gold to-gold-dark text-cream shadow-sm">
-              <WhatsAppIcon className="h-4 w-4" />
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-gold-light via-gold to-gold-dark text-cream shadow-sm">
+              <SocialIcon name="whatsapp" className="h-5 w-5 sm:h-6 sm:w-6" />
             </span>
             <span className="flex flex-col">
               <span className="font-sans text-[10px] font-medium uppercase tracking-[0.18em] text-gold-dark">
