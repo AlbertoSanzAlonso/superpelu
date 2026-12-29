@@ -4,18 +4,15 @@ import { BrandWatermark } from '@/components/ui/BrandWatermark'
 import { Button } from '@/components/ui/Button'
 import { Logo } from '@/components/ui/Logo'
 import { SocialIcon } from '@/components/ui/SocialIcon'
-import { typography } from '@/styles/typography'
 
 type RenovationNoticeContentProps = {
   titleId?: string
   onClose?: () => void
-  compact?: boolean
 }
 
 export function RenovationNoticeContent({
   titleId,
   onClose,
-  compact = false,
 }: RenovationNoticeContentProps) {
   const { t, locale } = useTranslation()
   const notice = t.renovationNotice
@@ -27,111 +24,117 @@ export function RenovationNoticeContent({
         className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-gold to-transparent"
         aria-hidden
       />
-      <BrandWatermark variant="banner" className="opacity-[0.06]" />
+      <BrandWatermark variant="banner" className="opacity-[0.05]" />
 
       {onClose && (
         <button
           type="button"
           onClick={onClose}
-          className="ui-rounded absolute right-3 top-3 z-20 flex h-9 w-9 cursor-pointer items-center justify-center border border-gold/35 bg-cream/90 text-sm text-charcoal-muted backdrop-blur-sm transition-colors hover:border-gold hover:text-gold"
+          className="ui-rounded absolute right-2.5 top-2.5 z-20 flex h-8 w-8 cursor-pointer items-center justify-center border border-gold/35 bg-cream/90 text-xs text-charcoal-muted backdrop-blur-sm transition-colors hover:border-gold hover:text-gold sm:right-3 sm:top-3 sm:h-9 sm:w-9 sm:text-sm"
           aria-label={t.common.close}
         >
           ✕
         </button>
       )}
 
-      <div className={`relative z-10 px-5 pt-6 pb-5 text-center sm:px-8 ${compact ? 'sm:pt-6' : 'sm:pt-7'}`}>
-        <div className="mb-2 flex justify-center">
-          <Logo size="sm" variant="mark" className="h-12 w-12" />
+      {/* Cabecera compacta */}
+      <div className="relative z-10 px-4 pt-3.5 pb-2.5 text-center sm:px-7 sm:pt-4 sm:pb-3">
+        <div className="mb-1 flex items-center justify-center gap-2">
+          <Logo size="sm" variant="mark" className="!h-7 !w-7 sm:!h-8 sm:!w-8" />
+          <p className="font-sans text-[10px] uppercase tracking-[0.2em] text-gold">
+            {notice.eyebrow}
+          </p>
         </div>
-
-        <p className={`${typography.label} mb-1.5 tracking-[0.22em] text-[11px]`}>
-          {notice.eyebrow}
-        </p>
 
         <h2
           id={titleId}
-          className="font-serif text-2xl uppercase tracking-wide text-charcoal sm:text-3xl"
+          className="font-serif text-lg leading-tight uppercase tracking-wide text-charcoal sm:text-2xl"
         >
           {notice.title}
         </h2>
 
-        <p className="font-script -mt-0.5 text-2xl text-gold sm:text-3xl">
+        <p className="font-script -mt-0.5 text-xl leading-tight text-gold sm:text-2xl">
           {notice.scriptSubtitle}
         </p>
 
-        <div className="mx-auto mt-3 inline-block border-y border-gold/30 bg-cream-dark/70 px-4 py-1.5">
-          <p className="font-serif text-xs font-semibold uppercase tracking-[0.14em] text-charcoal sm:text-sm">
+        <div className="mx-auto mt-1.5 inline-block border-y border-gold/30 bg-cream-dark/70 px-3 py-1">
+          <p className="font-serif text-[11px] font-semibold uppercase tracking-[0.12em] text-charcoal sm:text-xs">
             {notice.dates}
           </p>
         </div>
 
-        <p className={`${typography.body} mx-auto mt-2.5 max-w-md font-medium text-charcoal`}>
+        <p className="mx-auto mt-1.5 max-w-md font-sans text-xs font-medium leading-snug text-charcoal sm:text-sm">
           {notice.lead}
         </p>
       </div>
 
+      {/* Franja fotográfica contenida */}
       <div className="relative z-10 border-y border-gold/25 bg-charcoal/5">
         <img
           src="/images/peluqueria-a-domicilio.webp"
           alt={notice.imageAlt}
-          className="h-36 w-full object-cover object-center sm:h-44"
+          className="h-24 w-full object-cover object-center sm:h-28 md:h-32"
           loading="eager"
           decoding="async"
         />
       </div>
 
-      <div className="relative z-10 px-5 pt-5 pb-6 sm:px-8 sm:pb-7">
-        <ol className="mx-auto max-w-md space-y-3 text-left">
+      {/* Pasos + CTA WhatsApp */}
+      <div className="relative z-10 px-4 pt-3 pb-3.5 sm:px-7 sm:pt-4 sm:pb-5">
+        <ol className="mx-auto max-w-md space-y-2 text-left sm:space-y-2.5">
           {notice.steps.map((step, index) => (
-            <li key={step} className="flex items-start gap-3.5">
+            <li key={step} className="flex items-center gap-2.5 sm:gap-3">
               <span
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-gold/50 bg-cream-dark font-serif text-sm font-semibold text-gold-dark"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-gold/50 bg-cream-dark font-serif text-xs font-semibold text-gold-dark sm:h-6.5 sm:w-6.5"
                 aria-hidden
               >
                 {index + 1}
               </span>
-              <span className="border-l border-gold/30 pl-3 pt-0.5 font-sans text-xs font-normal leading-relaxed text-charcoal sm:text-sm">
+              <span className="border-l border-gold/30 pl-2.5 font-sans text-xs font-normal leading-snug text-charcoal sm:text-[13px]">
                 {step}
               </span>
             </li>
           ))}
         </ol>
 
-        <div className="mt-6 border-t border-gold/20 pt-5 text-center">
-          <p className="font-serif text-xs font-semibold uppercase tracking-[0.18em] text-gold-dark sm:text-sm">
-            {notice.whatsappOnly}
-          </p>
+        <div className="mt-3.5 border-t border-gold/20 pt-3 text-center sm:mt-4 sm:pt-3.5">
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5">
+            <p className="font-serif text-[11px] font-semibold uppercase tracking-[0.15em] text-gold-dark sm:text-xs">
+              {notice.whatsappOnly}
+            </p>
+            <span className="hidden text-gold/40 sm:inline" aria-hidden>
+              ·
+            </span>
+            <a
+              href={waHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 font-serif text-base font-medium tracking-wider text-charcoal transition-colors hover:text-gold-dark sm:text-lg"
+            >
+              <SocialIcon name="whatsapp" className="h-5 w-5 shrink-0 text-gold" />
+              <span>{notice.whatsappPhone}</span>
+            </a>
+          </div>
 
-          <a
-            href={waHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-1.5 inline-flex items-center justify-center gap-2.5 font-serif text-xl tracking-wider text-charcoal transition-colors hover:text-gold-dark sm:text-2xl"
-          >
-            <SocialIcon name="whatsapp" className="h-6 w-6 shrink-0 text-gold sm:h-7 sm:w-7" />
-            <span>{notice.whatsappPhone}</span>
-          </a>
-
-          <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
+          <div className="mt-3 flex flex-row items-center justify-center gap-2.5">
             <Button
               href={waHref}
               target="_blank"
               rel="noopener noreferrer"
               variant="solid"
-              size="md"
-              className="w-full sm:w-auto"
+              size="sm"
+              className="flex-1 !px-4 !py-2.5 sm:flex-initial sm:!px-6"
             >
-              <SocialIcon name="whatsapp" className="mr-2.5 h-5 w-5 shrink-0 sm:h-6 sm:w-6" />
+              <SocialIcon name="whatsapp" className="mr-2 h-5 w-5 shrink-0" />
               {notice.ctaWhatsApp}
             </Button>
             {onClose && (
               <Button
                 type="button"
                 variant="outline"
-                size="md"
+                size="sm"
                 onClick={onClose}
-                className="w-full sm:w-auto"
+                className="!px-4 !py-2.5 sm:!px-6"
               >
                 {notice.closeNotice}
               </Button>

@@ -92,17 +92,17 @@ export function RenovationNoticePopup() {
       {/* Modal Pop-up */}
       {open && (
         <div
-          className="fixed inset-0 z-[90] flex items-center justify-center bg-charcoal/60 p-3 backdrop-blur-[2px] sm:p-5"
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-charcoal/60 p-2.5 backdrop-blur-[2px] sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
           onClick={handleClose}
         >
           <div
-            className="scrollbar-premium max-h-[min(94dvh,48rem)] w-full max-w-lg overflow-y-auto"
+            className="scrollbar-premium max-h-[96dvh] w-full max-w-lg overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <RenovationNoticeContent titleId={titleId} onClose={handleClose} compact />
+            <RenovationNoticeContent titleId={titleId} onClose={handleClose} />
           </div>
         </div>
       )}

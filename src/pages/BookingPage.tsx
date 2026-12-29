@@ -1,7 +1,12 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { brand } from '@/data/content'
 import { PageShell } from '@/components/layout/PageShell'
+import { LanguageSwitcher } from '@/components/layout/LanguageSwitcher'
 import { RenovationNoticeContent } from '@/components/layout/RenovationNoticeContent'
+import { BrandWatermark } from '@/components/ui/BrandWatermark'
 import { Button } from '@/components/ui/Button'
+import { Logo } from '@/components/ui/Logo'
 import { AppointmentForm } from '@/components/booking/AppointmentForm'
 import { AddToCalendarButton } from '@/components/booking/AddToCalendarButton'
 import { formatChainedAppointmentTimeRange } from '@/lib/booking/combo'
@@ -24,21 +29,31 @@ export function BookingPage() {
 
   if (RENOVATION_NOTICE_ENABLED) {
     return (
-      <PageShell
-        title={t.booking.pageTitle}
-        subtitle={t.renovationNotice.lead}
-        titleClassName="font-serif text-2xl uppercase tracking-brand text-charcoal md:text-4xl"
-        brandWatermark
-      >
-        <div className="mx-auto max-w-lg">
-          <RenovationNoticeContent />
-          <div className="mt-6 text-center">
-            <Button href="/" variant="outline" size="md">
-              {t.common.backHome}
-            </Button>
+      <div className="relative flex min-h-dvh flex-col bg-cream">
+        <BrandWatermark variant="viewport" />
+        <header className="relative z-10 border-b border-gold/20 bg-cream-footer">
+          <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-4 sm:h-16 sm:px-8">
+            <Link to="/" className="transition-opacity hover:opacity-80" aria-label={t.nav.homeAria(brand.name)}>
+              <Logo size="sm" variant="mark" className="!h-11 !w-11 sm:!h-12 sm:!w-12" />
+            </Link>
+            <div className="flex items-center gap-4">
+              <LanguageSwitcher />
+              <Link
+                to="/"
+                className={`${typography.caption} text-charcoal-muted transition-colors hover:text-gold`}
+              >
+                {t.common.backHome}
+              </Link>
+            </div>
           </div>
-        </div>
-      </PageShell>
+        </header>
+
+        <main className="relative z-10 flex flex-1 items-center justify-center px-3 py-3 sm:px-6 sm:py-5">
+          <div className="w-full max-w-lg">
+            <RenovationNoticeContent />
+          </div>
+        </main>
+      </div>
     )
   }
 
