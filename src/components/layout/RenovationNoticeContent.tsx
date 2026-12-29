@@ -38,7 +38,7 @@ export function RenovationNoticeContent({
       )}
 
       {/* Cabecera compacta */}
-      <div className="relative z-10 px-4 pt-3.5 pb-2.5 text-center sm:px-7 sm:pt-4 sm:pb-3">
+      <div className="relative z-10 px-4 pt-3.5 pb-1.5 text-center sm:px-7 sm:pt-4 sm:pb-2">
         <div className="mb-1 flex items-center justify-center gap-2">
           <Logo size="sm" variant="mark" className="!h-7 !w-7 sm:!h-8 sm:!w-8" />
           <p className="font-sans text-[10px] uppercase tracking-[0.2em] text-gold">
@@ -68,19 +68,59 @@ export function RenovationNoticeContent({
         </p>
       </div>
 
-      {/* Franja fotográfica contenida */}
-      <div className="relative z-10 border-y border-gold/25 bg-charcoal/5">
+      {/* Franja fotográfica con bordes curvos dorados como en el cartel original */}
+      <div className="relative z-10 overflow-hidden bg-charcoal/5">
         <img
           src="/images/peluqueria-a-domicilio.webp"
           alt={notice.imageAlt}
-          className="h-24 w-full object-cover object-center sm:h-28 md:h-32"
+          className="block h-28 w-full object-cover object-center sm:h-32 md:h-36"
           loading="eager"
           decoding="async"
         />
+
+        {/* Onda curva superior */}
+        <svg
+          viewBox="0 0 1000 54"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-px left-0 h-4 w-full sm:h-5"
+        >
+          <path
+            d="M0,0 L1000,0 L1000,18 C870,50 740,34 620,14 C500,-4 350,48 210,36 C110,27 45,10 0,24 Z"
+            className="fill-cream"
+          />
+          <path
+            d="M0,24 C45,10 110,27 210,36 C350,48 500,-4 620,14 C740,34 870,50 1000,18"
+            fill="none"
+            className="stroke-gold"
+            strokeWidth="2.2"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+
+        {/* Onda curva inferior */}
+        <svg
+          viewBox="0 0 1000 54"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-px left-0 h-4 w-full sm:h-5"
+        >
+          <path
+            d="M0,54 L1000,54 L1000,14 C820,4 640,26 480,32 C300,38 140,14 0,40 Z"
+            className="fill-cream"
+          />
+          <path
+            d="M0,40 C140,14 300,38 480,32 C640,26 820,4 1000,14"
+            fill="none"
+            className="stroke-gold"
+            strokeWidth="2.2"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
       </div>
 
       {/* Pasos + CTA WhatsApp */}
-      <div className="relative z-10 px-4 pt-3 pb-3.5 sm:px-7 sm:pt-4 sm:pb-5">
+      <div className="relative z-10 px-4 pt-2 pb-3.5 sm:px-7 sm:pt-3 sm:pb-5">
         <ol className="mx-auto max-w-md space-y-2 text-left sm:space-y-2.5">
           {notice.steps.map((step, index) => (
             <li key={step} className="flex items-center gap-2.5 sm:gap-3">
